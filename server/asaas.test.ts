@@ -3,6 +3,7 @@ import { after, test } from 'node:test'
 import {
   asaasBillingType,
   billingEffectFor,
+  companyIdFromReference,
   cancelSubscription,
   createCustomer,
   createPayment,
@@ -133,4 +134,12 @@ test('sem ASAAS_API_KEY configurada, qualquer chamada falha com 503 em vez de te
   globalThis.fetch = async () => { fetchCalled = true; return Response.json({}) }
   await assert.rejects(fetchPayment('pay_1'), /Asaas ainda não foi configurado/)
   assert.equal(fetchCalled, false)
+})
+
+test('referência de outro sistema ("gp:anual:avista") não vira empresa do CRM e não derruba o webhook', () => {
+  assert.equal(companyIdFromReference('gp:anual:avista'), null)
+  assert.equal(companyIdFromReference(''), null)
+  assert.equal(companyIdFromReference(null), null)
+  assert.equal(companyIdFromReference('123'), null)
+  assert.equal(companyIdFromReference(' 3f2b8a1e-9c4d-4b6a-8e1f-0a2b3c4d5e6f '), '3f2b8a1e-9c4d-4b6a-8e1f-0a2b3c4d5e6f')
 })

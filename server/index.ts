@@ -27,6 +27,7 @@ import {
   asaasBillingType,
   asaasConfigured,
   billingEffectFor,
+  companyIdFromReference,
   cancelSubscription,
   createCustomer,
   createPayment,
@@ -2564,8 +2565,9 @@ app.post('/webhooks/asaas', { config: { logLevel: 'warn' } }, async (request, re
 
   // Resolve a empresa em cascata: referência explícita primeiro, depois a assinatura, depois o cliente no Asaas.
   let companyId: string | null = null
-  if (externalReference) {
-    const byReference = await query<{ id: string }>('SELECT id FROM companies WHERE id = $1', [externalReference])
+  const referencedCompany = companyIdFromReference(externalReference)
+  if (referencedCompany) {
+    const byReference = await query<{ id: string }>('SELECT id FROM companies WHERE id = $1', [referencedCompany])
     companyId = byReference.rows[0]?.id ?? null
   }
   if (!companyId && subscriptionId) {

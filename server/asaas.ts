@@ -172,6 +172,11 @@ const activateEvents = new Set(['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED'])
 const suspendEvents = new Set(['PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_CHARGEBACK_REQUESTED', 'PAYMENT_REVERSED'])
 const refusedEvents = new Set(['PAYMENT_CREDIT_CARD_CAPTURE_REFUSED'])
 
+// A mesma conta do Asaas pode cobrar outros sistemas ("gp:anual:avista"): só vale como empresa do CRM uma referência que seja um UUID.
+// Sem isso o banco recusa o valor, o webhook responde 500 e o Asaas passa a reenviar e a avisar por e-mail.
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const companyIdFromReference = (reference: string | null | undefined) => reference && uuidPattern.test(reference.trim()) ? reference.trim() : null
+
 // Função pura: decide o efeito de um evento de webhook do Asaas no acesso do cliente. Sem I/O, fácil de testar exaustivamente.
 export const billingEffectFor = (eventType: string): BillingEffect => {
   if (activateEvents.has(eventType)) return 'activate'
