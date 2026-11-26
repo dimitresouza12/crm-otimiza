@@ -1722,13 +1722,18 @@ const appointmentView = (row: { id: string; opportunity_id: string | null; kind:
 app.get('/api/appointments', { preHandler: authenticate }, async (request, reply) => {
   const scope = await companyScope(request, reply)
   if (!scope) return
-  const parsed = z.object({ opportunityId: z.string().uuid().optional() }).safeParse(request.query)
-  if (!parsed.success) return reply.code(400).send({ error: 'Lead inválido.' })
+  const day = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)
+  const parsed = z.object({ opportunityId: z.string().uuid().optional(), from: day.optional(), to: day.optional() }).safeParse(request.query)
+  if (!parsed.success) return reply.code(400).send({ error: 'Período ou lead inválido.' })
+  // Com from/to (AAAA-MM-DD, horário de Brasília) devolve o período inteiro, inclusive o que já passou; sem eles, só os próximos.
+  const range = parsed.data.from && parsed.data.to ? { from: new Date(`${parsed.data.from}T00:00:00-03:00`), to: new Date(`${parsed.data.to}T00:00:00-03:00`) } : null
+  if (range && (Number.isNaN(range.from.getTime()) || Number.isNaN(range.to.getTime()) || range.to <= range.from || range.to.getTime() - range.from.getTime() > 62 * 86_400_000)) return reply.code(400).send({ error: 'Período inválido.' })
   const { rows } = await query<Parameters<typeof appointmentView>[0]>(
     `SELECT a.id, a.opportunity_id, a.kind, a.title, a.notes, a.starts_at, a.ends_at, a.status, a.google_event_id, a.google_sync_error, ct.name AS contact_name
      FROM appointments a LEFT JOIN contacts ct ON ct.id = a.contact_id
-     WHERE a.company_id = $1 AND a.status = 'scheduled' AND a.ends_at > now() AND ($2::uuid IS NULL OR a.opportunity_id = $2)
-     ORDER BY a.starts_at LIMIT 50`, [scope.companyId, parsed.data.opportunityId ?? null])
+     WHERE a.company_id = $1 AND a.status = 'scheduled' AND ($2::uuid IS NULL OR a.opportunity_id = $2)
+       AND (CASE WHEN $3::timestamptz IS NULL THEN a.ends_at > now() ELSE a.starts_at >= $3::timestamptz AND a.starts_at < $4::timestamptz END)
+     ORDER BY a.starts_at LIMIT $5`, [scope.companyId, parsed.data.opportunityId ?? null, range?.from.toISOString() ?? null, range?.to.toISOString() ?? null, range ? 500 : 50])
   return rows.map(appointmentView)
 })
 
