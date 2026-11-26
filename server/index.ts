@@ -177,9 +177,8 @@ const defaultPipeline = async (companyId: string) => {
     ['Novos leads', 1, '#7a75f4', 'open'],
     ['Qualificados', 2, '#5d9ff2', 'open'],
     ['Proposta enviada', 3, '#d29a42', 'open'],
-    ['Negociação', 4, '#da7460', 'open'],
-    ['Ganhos', 5, '#23a77e', 'won'],
-    ['Perdidos', 6, '#949ba7', 'lost'],
+    ['Ganhos', 4, '#23a77e', 'won'],
+    ['Perdidos', 5, '#949ba7', 'lost'],
   ]
   await Promise.all(stages.map(([name, position, color, kind]) => query('INSERT INTO pipeline_stages (pipeline_id, name, position, color, kind) VALUES ($1, $2, $3, $4, $5)', [rows[0].id, name, position, color, kind])))
   return rows[0].id
@@ -2506,7 +2505,7 @@ app.post('/webhooks/n8n/:companyId', async (request, reply) => {
   }
   if (contactId && opportunityInput && ['lead_created', 'qualified', 'proposal_sent', 'sale_detected', 'sale_confirmed', 'lost'].includes(eventType)) {
     const pipeline = await query<{ id: string }>('SELECT id FROM pipelines WHERE company_id = $1 AND is_default = true LIMIT 1', [companyId])
-    const suggestedStages: Record<string, string> = { lead_created: 'Novos leads', qualified: 'Qualificados', proposal_sent: 'Proposta enviada', sale_detected: 'Negociação', sale_confirmed: 'Ganhos', lost: 'Perdidos' }
+    const suggestedStages: Record<string, string> = { lead_created: 'Novos leads', qualified: 'Qualificados', proposal_sent: 'Proposta enviada', sale_detected: 'Proposta enviada', sale_confirmed: 'Ganhos', lost: 'Perdidos' }
     const stage = await query<{ id: string }>(
       `SELECT ps.id FROM pipeline_stages ps JOIN pipelines p ON p.id = ps.pipeline_id
        WHERE p.id = $1 AND lower(ps.name) = lower($2) LIMIT 1`, [pipeline.rows[0].id, String(opportunityInput.stage ?? suggestedStages[eventType])],

@@ -53,7 +53,7 @@ import { AdminAffiliatesPage, AdminChatbotPage, AdminSubscriptionsPage, AdminTea
 import { connectEvents, onChatEvent } from './lib/events'
 
 type Page = 'dashboard' | 'crm' | 'leads' | 'conversas' | 'vendas' | 'trafego' | 'relatorios' | 'chatbot' | 'configuracoes' | 'admin_assinaturas' | 'admin_afiliados' | 'admin_equipe' | 'admin_chatbot' | 'admin_trafego'
-type Stage = 'Novos leads' | 'Qualificados' | 'Proposta enviada' | 'Negociação' | 'Ganhos' | 'Perdidos'
+type Stage = 'Novos leads' | 'Qualificados' | 'Proposta enviada' | 'Ganhos' | 'Perdidos'
 type Channel = 'Todos os canais' | 'Comercial' | 'Unidade Aldeota' | 'Pós-venda'
 
 type Lead = {
@@ -79,7 +79,7 @@ type Lead = {
 const requestLabel = { meeting: 'Pediu reunião ou horário', handoff: 'Quer falar com um atendente' } as const
 const requestBadge = { meeting: 'Reunião', handoff: 'Atendente' } as const
 
-const stages: Stage[] = ['Novos leads', 'Qualificados', 'Proposta enviada', 'Negociação', 'Ganhos', 'Perdidos']
+const stages: Stage[] = ['Novos leads', 'Qualificados', 'Proposta enviada', 'Ganhos', 'Perdidos']
 const channels: Channel[] = ['Todos os canais', 'Comercial', 'Unidade Aldeota', 'Pós-venda']
 
 const initialLeads: Lead[] = [
@@ -90,8 +90,8 @@ const initialLeads: Lead[] = [
   { id: 5, name: 'Camila Rocha', initials: 'CR', stage: 'Qualificados', channel: 'Unidade Aldeota', source: 'Indicação', value: 1250, time: 'há 1 h', lastMessage: 'Consigo começar na segunda-feira?', temperature: 'Quente', owner: 'Rafael', avatar: 'RP' },
   { id: 6, name: 'André Lima', initials: 'AL', stage: 'Proposta enviada', channel: 'Comercial', source: 'Google Ads', value: 2400, time: 'ontem', lastMessage: 'Vou olhar a proposta com calma.', temperature: 'Morno', owner: 'Lara', avatar: 'LC' },
   { id: 7, name: 'Tainá Freitas', initials: 'TF', stage: 'Proposta enviada', channel: 'Comercial', source: 'Meta Ads', value: 3200, time: 'ontem', lastMessage: 'Gostei. Podemos dividir em 3 vezes?', temperature: 'Quente', owner: 'Rafael', avatar: 'RP' },
-  { id: 8, name: 'Paulo Viana', initials: 'PV', stage: 'Negociação', channel: 'Unidade Aldeota', source: 'Meta Ads', value: 1500, time: 'há 2 h', lastMessage: 'Se mantiver essa condição eu fecho hoje.', temperature: 'Quente', owner: 'Lara', avatar: 'LC' },
-  { id: 9, name: 'Fernanda Melo', initials: 'FM', stage: 'Negociação', channel: 'Comercial', source: 'Indicação', value: 2800, time: 'ontem', lastMessage: 'Me chama depois das 15h, por favor.', temperature: 'Morno', owner: 'Rafael', avatar: 'RP' },
+  { id: 8, name: 'Paulo Viana', initials: 'PV', stage: 'Proposta enviada', channel: 'Unidade Aldeota', source: 'Meta Ads', value: 1500, time: 'há 2 h', lastMessage: 'Se mantiver essa condição eu fecho hoje.', temperature: 'Quente', owner: 'Lara', avatar: 'LC' },
+  { id: 9, name: 'Fernanda Melo', initials: 'FM', stage: 'Proposta enviada', channel: 'Comercial', source: 'Indicação', value: 2800, time: 'ontem', lastMessage: 'Me chama depois das 15h, por favor.', temperature: 'Morno', owner: 'Rafael', avatar: 'RP' },
   { id: 10, name: 'Ricardo Matos', initials: 'RM', stage: 'Ganhos', channel: 'Comercial', source: 'Meta Ads', value: 2100, time: 'hoje', lastMessage: 'Pagamento confirmado, obrigado!', temperature: 'Quente', owner: 'Lara', avatar: 'LC' },
   { id: 11, name: 'Débora Lopes', initials: 'DL', stage: 'Ganhos', channel: 'Pós-venda', source: 'Orgânico', value: 950, time: 'ontem', lastMessage: 'Pode agendar para quarta pela manhã.', temperature: 'Quente', owner: 'Rafael', avatar: 'RP' },
 ]
@@ -200,7 +200,7 @@ function LandingPage({ onNavigate, salesWhatsapp }: { onNavigate: (path: string)
     </section>
 
     <section className="landing-section landing-feature-grid">
-      <article className="landing-feature-card landing-feature-card--kanban"><div><span className="landing-section__eyebrow">CRM + WHATSAPP</span><h2>O Kanban acompanha o ritmo de cada conversa.</h2><p>Encontre o próximo passo, registre valores e avance o lead com sua equipe.</p><ul><li><CheckCircle2 size={16}/> Etapas personalizáveis</li><li><CheckCircle2 size={16}/> Histórico centralizado</li><li><CheckCircle2 size={16}/> Vários números por conta</li></ul></div><div className="landing-kanban-demo" aria-label="Exemplo demonstrativo de Kanban"><span className="landing-demo-label">Demonstração</span><div><section><b>Novos leads</b><small>3 contatos</small><article><span>MC</span><strong>Mariana Costa</strong><small>Quero saber os valores</small><i>Meta Ads</i></article><article><span>LA</span><strong>Lucas Almeida</strong><small>Tem disponibilidade?</small><i>Orgânico</i></article></section><section><b>Negociação</b><small>2 contatos</small><article><span>PV</span><strong>Paulo Viana</strong><small>Fecho hoje nessa condição</small><i>R$ 1.500</i></article></section><section><b>Ganhos</b><small>1 contato</small><article><span>RM</span><strong>Ricardo Matos</strong><small>Pagamento confirmado</small><i>R$ 2.100</i></article></section></div></div></article>
+      <article className="landing-feature-card landing-feature-card--kanban"><div><span className="landing-section__eyebrow">CRM + WHATSAPP</span><h2>O Kanban acompanha o ritmo de cada conversa.</h2><p>Encontre o próximo passo, registre valores e avance o lead com sua equipe.</p><ul><li><CheckCircle2 size={16}/> Etapas personalizáveis</li><li><CheckCircle2 size={16}/> Histórico centralizado</li><li><CheckCircle2 size={16}/> Vários números por conta</li></ul></div><div className="landing-kanban-demo" aria-label="Exemplo demonstrativo de Kanban"><span className="landing-demo-label">Demonstração</span><div><section><b>Novos leads</b><small>3 contatos</small><article><span>MC</span><strong>Mariana Costa</strong><small>Quero saber os valores</small><i>Meta Ads</i></article><article><span>LA</span><strong>Lucas Almeida</strong><small>Tem disponibilidade?</small><i>Orgânico</i></article></section><section><b>Proposta enviada</b><small>2 contatos</small><article><span>PV</span><strong>Paulo Viana</strong><small>Fecho hoje nessa condição</small><i>R$ 1.500</i></article></section><section><b>Ganhos</b><small>1 contato</small><article><span>RM</span><strong>Ricardo Matos</strong><small>Pagamento confirmado</small><i>R$ 2.100</i></article></section></div></div></article>
       <article className="landing-feature-card landing-feature-card--revenue"><div className="landing-revenue-demo"><span className="landing-demo-label">Demonstração</span><div className="landing-revenue-total"><small>Faturamento confirmado</small><strong>R$ 18.740</strong><span>12 vendas confirmadas</span></div><div className="landing-revenue-bars"><i style={{ height: '42%' }}/><i style={{ height: '62%' }}/><i style={{ height: '51%' }}/><i style={{ height: '78%' }}/><i style={{ height: '92%' }}/><i style={{ height: '72%' }}/></div></div><div><span className="landing-section__eyebrow">RESULTADOS REAIS</span><h2>Faturamento que se apoia em vendas confirmadas.</h2><p>O total do painel reúne somente os valores que sua equipe confirmou. Assim, você vê o que de fato entrou no resultado.</p><a href="#perguntas">Entenda o cálculo <ArrowRight size={16}/></a></div></article>
     </section>
 
@@ -380,7 +380,7 @@ function buildMetricDetail(kind: MetricKind, { metrics, leads, sales, hide }: { 
     return {
       kind, eyebrow: 'FUNIL DE VENDAS', title: 'Em negociação', value: mask(`${openLeads.length} ${openLeads.length === 1 ? 'lead' : 'leads'}`),
       definition: 'Leads que ainda estão em atendimento no funil: não fecharam e também não foram perdidos.',
-      how: 'Conta os leads das etapas Novos leads, Qualificados, Proposta enviada e Negociação. Ganhos e Perdidos ficam de fora.',
+      how: 'Conta os leads das etapas Novos leads, Qualificados e Proposta enviada. Ganhos e Perdidos ficam de fora.',
       stats: [{ label: 'Valor em jogo', value: m(potential) }, { label: 'Leads quentes', value: mask(String(openLeads.filter((lead) => lead.temperature === 'Quente').length)) }, { label: 'Sem valor definido', value: mask(String(openLeads.filter((lead) => !lead.value).length)) }],
       sections: [
         { title: 'Por etapa do funil', empty: 'Nenhum lead em andamento.', rows: openStages.map((stage) => { const inStage = openLeads.filter((lead) => lead.stage === stage); return { label: stage, sub: m(inStage.reduce((total, lead) => total + (lead.value ?? 0), 0)), value: mask(String(inStage.length)), share: openLeads.length ? Math.round((inStage.length / openLeads.length) * 100) : 0, action: { kind: 'stage' as const, stage }, hint: `Ver a etapa ${stage} no CRM` } }) },
