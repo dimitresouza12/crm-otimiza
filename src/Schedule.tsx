@@ -134,3 +134,51 @@ export function GoogleCalendarPanel({ session, canManage, resultFlag }: { sessio
     {error && <p className="form-error" role="alert">{error}</p>}
   </div>
 }
+
+const dayKey = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3_600_000).toISOString().slice(0, 10)
+const dayTitle = (key: string) => {
+  const today = todayLocal()
+  const tomorrow = new Date(new Date(`${today}T12:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10)
+  const text = new Date(`${key}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', timeZone: 'UTC' })
+  return key === today ? `Hoje · ${text}` : key === tomorrow ? `Amanhã · ${text}` : text
+}
+
+// Página Agenda: todos os horários marcados pela empresa, por dia, com o botão de marcar um novo.
+export function AgendaPage({ session, leads, version, onNew }: { session: Session; leads: Array<{ opportunityId: string; name: string }>; version: number; onNew: (target: ScheduleTarget) => void }) {
+  const [items, setItems] = useState<Appointment[] | null>(null)
+  const [google, setGoogle] = useState<GoogleStatus | null>(null)
+  const [message, setMessage] = useState('')
+  const [picking, setPicking] = useState(false)
+  const [search, setSearch] = useState('')
+  const load = useCallback(() => { void api.appointments(session).then(setItems).catch(() => { setItems([]); setMessage('Não foi possível carregar a agenda.') }) }, [session])
+  useEffect(() => { load() }, [load, version])
+  useEffect(() => { void api.googleStatus(session).then(setGoogle).catch(() => undefined) }, [session])
+  const days = useMemo(() => {
+    const map = new Map<string, Appointment[]>()
+    for (const item of items ?? []) { const key = dayKey(item.startsAt); map.set(key, [...(map.get(key) ?? []), item]) }
+    return [...map.entries()]
+  }, [items])
+  const matches = useMemo(() => { const term = search.trim().toLowerCase(); return leads.filter((lead) => !term || lead.name.toLowerCase().includes(term)).slice(0, 30) }, [leads, search])
+  const cancel = async (id: string) => {
+    if (!window.confirm('Cancelar este horário? O evento também sai do Google Agenda.')) return
+    try { const result = await api.cancelAppointment(session, id); setMessage(result.warning ?? 'Horário cancelado.'); load() } catch (reason) { setMessage(errorText(reason, 'Não foi possível cancelar.')) }
+  }
+  return <section className="agenda">
+    <header className="agenda__head">
+      <div><span className="schedule__eyebrow">AGENDA</span><h2>Horários marcados</h2><p>Consultas, exames e reuniões dos próximos dias.</p></div>
+      <button className="primary-button" type="button" onClick={() => setPicking((value) => !value)}><CalendarDays size={16} aria-hidden="true" /> Novo horário</button>
+    </header>
+    {google && <p className={`agenda__google ${google.connected ? 'is-on' : ''}`}>{google.connected ? <><CalendarCheck size={15} aria-hidden="true" /> Google Agenda conectado{google.calendarName ? ` · ${google.calendarName}` : ''}. Os horários marcados aparecem lá também.</> : <><CircleAlert size={15} aria-hidden="true" /> Google Agenda não conectado: os horários ficam só no CRM. Conecte em Configurações → Integrações → Google Agenda.</>}</p>}
+    {picking && <div className="agenda__pick"><label className="schedule__field">Para qual lead?<input autoFocus type="search" placeholder="Buscar pelo nome" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      {matches.length ? <ul>{matches.map((lead) => <li key={lead.opportunityId}><button type="button" onClick={() => { setPicking(false); setSearch(''); onNew(lead) }}>{lead.name}</button></li>)}</ul> : <p className="schedule__empty">Nenhum lead com esse nome.</p>}</div>}
+    {message && <p className="schedule__note" role="status">{message}</p>}
+    {items === null ? <p className="schedule__loading"><LoaderCircle size={15} className="spin" aria-hidden="true" /> Carregando a agenda…</p>
+      : !days.length ? <div className="agenda__empty"><CalendarDays size={28} aria-hidden="true" /><b>Nenhum horário marcado</b><span>Use o botão de agenda em qualquer card, ou "Novo horário", para marcar uma consulta, exame ou reunião.</span></div>
+      : days.map(([key, list]) => <div className="agenda__day" key={key}><h3>{dayTitle(key)}</h3><ul>{list.map((item) => <li key={item.id}>
+        <time>{timeOf(item.startsAt)}<small>até {timeOf(item.endsAt)}</small></time>
+        <div><b>{item.contactName ?? item.title ?? 'Sem nome'}</b><span>{kinds.find((kind) => kind.id === item.kind)?.label ?? 'Compromisso'}{item.notes ? ` · ${item.notes}` : ''}</span></div>
+        <em className={item.inGoogle ? 'is-google' : ''}>{item.inGoogle ? 'No Google' : item.googleError ? 'Falhou no Google' : 'Só no CRM'}</em>
+        <button type="button" className="icon-button" aria-label="Cancelar horário" title="Cancelar horário" onClick={() => void cancel(item.id)}><Trash2 size={16} /></button>
+      </li>)}</ul></div>)}
+  </section>
+}

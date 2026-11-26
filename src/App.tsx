@@ -50,11 +50,11 @@ import { ChatDrawer, ChatPage } from './ChatPage'
 import { ChatbotPage } from './ChatbotPage'
 import { BillingCheckout } from './BillingCheckout'
 import { AffiliateArea } from './AffiliateArea'
-import { GoogleCalendarPanel, LeadAppointments, ScheduleForm, type ScheduleTarget } from './Schedule'
+import { AgendaPage, GoogleCalendarPanel, LeadAppointments, ScheduleForm, type ScheduleTarget } from './Schedule'
 import { AdminAffiliatesPage, AdminChatbotPage, AdminSubscriptionsPage, AdminTeamPage, AdminTrafficPage, TrafficAccessCard } from './AdminPanel'
 import { connectEvents, onChatEvent } from './lib/events'
 
-type Page = 'dashboard' | 'crm' | 'leads' | 'conversas' | 'vendas' | 'trafego' | 'relatorios' | 'chatbot' | 'configuracoes' | 'admin_assinaturas' | 'admin_afiliados' | 'admin_equipe' | 'admin_chatbot' | 'admin_trafego'
+type Page = 'dashboard' | 'crm' | 'leads' | 'conversas' | 'agenda' | 'vendas' | 'trafego' | 'relatorios' | 'chatbot' | 'configuracoes' | 'admin_assinaturas' | 'admin_afiliados' | 'admin_equipe' | 'admin_chatbot' | 'admin_trafego'
 type Stage = 'Novos leads' | 'Qualificados' | 'Proposta enviada' | 'Ganhos' | 'Perdidos'
 type Channel = 'Todos os canais' | 'Comercial' | 'Unidade Aldeota' | 'Pós-venda'
 
@@ -232,6 +232,7 @@ const navItems: { id: Page; label: string; icon: typeof LayoutDashboard; badge?:
   { id: 'crm', label: 'CRM', icon: Target },
   { id: 'leads', label: 'Leads', icon: UsersRound },
   { id: 'conversas', label: 'Conversas', icon: MessageCircleMore },
+  { id: 'agenda', label: 'Agenda', icon: CalendarDays },
   { id: 'vendas', label: 'Vendas', icon: CircleDollarSign },
   { id: 'trafego', label: 'Tráfego pago', icon: TrendingUp },
   { id: 'relatorios', label: 'Resultados', icon: BarChart3 },
@@ -1347,6 +1348,7 @@ export default function App() {
     if (page === 'crm') return <Crm leads={leads} channel={channel} setChannel={setChannel} onSelectLead={setSelectedLead} onAddLead={addLead} onMoveLead={moveLead} onOpenChat={session ? openLeadChat : undefined} onSchedule={session ? (lead) => openSchedule(lead) : undefined} focusStage={focusStage} onFocusHandled={() => setFocusStage(null)} />
     if (page === 'leads') return <LeadsPage key={leadsSearch} initialSearch={leadsSearch} leads={leads} onSelectLead={setSelectedLead} onAddLead={addLead}/>
     if (page === 'conversas') return session ? <ChatPage session={session} initial={conversations} botEnabled={account?.plan === 'chatbot'} /> : <ConversationsPage conversations={conversations}/>
+    if (page === 'agenda') return <AgendaPage session={session!} version={scheduleVersion} leads={leads.filter((lead) => lead.opportunityId).map((lead) => ({ opportunityId: lead.opportunityId!, name: lead.name }))} onNew={(target) => setScheduleTarget(target)} />
     if (page === 'vendas') return <SalesPage sales={sales} session={session!} onRefresh={() => loadWorkspace(session!)}/>
     if (page === 'chatbot') return <ChatbotPage session={session} account={account} onRequestAccess={() => setShowAccess(true)} onOpenIntegrations={() => setPage('configuracoes')} />
     if (page === 'configuracoes') return <Integrations session={session} account={account} onRequestAccess={() => setShowAccess(true)} onOpenChatbot={() => setPage('chatbot')} onTrafficAccessChange={(value) => setAccount((current) => current && { ...current, traffic_access_granted_at: value })} />
