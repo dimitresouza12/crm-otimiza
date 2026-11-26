@@ -1353,3 +1353,14 @@ body:has(.trial-page) { overflow: auto; }
   .agenda__grid--semana .agenda__cell { min-height: 0; align-items: stretch; }
 }
 @media (prefers-reduced-motion: reduce) { .agenda__views button { transition: none; } }
+
+/* Agenda: horários clicáveis (abrem a ficha) e botão de confirmar sempre visível no formulário */
+button.agenda__chip { width: 100%; text-align: left; border: 0; font-family: inherit; cursor: pointer; }
+button.agenda__chip:hover, button.agenda__chip:focus-visible { filter: brightness(.95); outline: 2px solid #4f6df5; outline-offset: 1px; }
+.agenda__who { display: block; min-width: 0; padding: 0; text-align: left; color: inherit; border: 0; background: transparent; font: inherit; cursor: pointer; }
+.agenda__who:hover b, .agenda__who:focus-visible b { color: #4f6df5; text-decoration: underline; }
+.agenda__who:focus-visible { outline: 2px solid #4f6df5; outline-offset: 2px; border-radius: 4px; }
+.agenda__link { padding: 0; color: #20253a; border: 0; background: transparent; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.agenda__link:hover, .agenda__link:focus-visible { color: #4f6df5; text-decoration: underline; outline: 0; }
+.schedule__actions { position: sticky; bottom: 0; z-index: 2; margin: 0 -2px; padding: 12px 2px 4px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 22%); }
+.schedule__slots { max-height: 150px; }

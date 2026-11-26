@@ -153,7 +153,7 @@ const personOf = (item: Appointment) => item.contactName ?? item.title ?? 'Sem n
 type AgendaView = 'calendario' | 'lista' | 'tabela'
 type CalendarMode = 'mes' | 'semana'
 
-export function AgendaPage({ session, leads, version, onNew }: { session: Session; leads: Array<{ opportunityId: string; name: string }>; version: number; onNew: (target: ScheduleTarget) => void }) {
+export function AgendaPage({ session, leads, version, onNew, onOpenLead }: { session: Session; leads: Array<{ opportunityId: string; name: string }>; version: number; onNew: (target: ScheduleTarget) => void; onOpenLead: (opportunityId: string) => void }) {
   const [view, setView] = useState<AgendaView>('calendario')
   const [mode, setMode] = useState<CalendarMode>('mes')
   const [cursor, setCursor] = useState(todayLocal())
@@ -198,7 +198,7 @@ export function AgendaPage({ session, leads, version, onNew }: { session: Sessio
 
   const row = (item: Appointment) => <li key={item.id}>
     <time>{timeOf(item.startsAt)}<small>até {timeOf(item.endsAt)}</small></time>
-    <div><b>{personOf(item)}</b><span>{kindLabel(item.kind)}{item.notes ? ` · ${item.notes}` : ''}</span></div>
+    {item.opportunityId ? <button type="button" className="agenda__who" title="Abrir a ficha do cliente" onClick={() => onOpenLead(item.opportunityId!)}><b>{personOf(item)}</b><span>{kindLabel(item.kind)}{item.notes ? ` · ${item.notes}` : ''}</span></button> : <div><b>{personOf(item)}</b><span>{kindLabel(item.kind)}{item.notes ? ` · ${item.notes}` : ''}</span></div>}
     <em className={item.inGoogle ? 'is-google' : ''}>{whereLabel(item)}</em>
     <button type="button" className="icon-button" aria-label={`Cancelar horário de ${personOf(item)}`} title="Cancelar horário" onClick={() => void cancel(item.id)}><Trash2 size={16} /></button>
   </li>
@@ -234,7 +234,7 @@ export function AgendaPage({ session, leads, version, onNew }: { session: Sessio
           const shown = mode === 'mes' ? list.slice(0, 3) : list
           return <div key={key} role="gridcell" tabIndex={0} aria-label={`${longDay(key)}: ${list.length} horário(s)`} aria-selected={selected === key} className={`agenda__cell ${outside ? 'is-outside' : ''} ${key === today ? 'is-today' : ''} ${selected === key ? 'is-selected' : ''}`} onClick={() => setSelected(key)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelected(key) } }}>
             <span className="agenda__daynum">{Number(key.slice(8))}</span>
-            {shown.map((item) => <span key={item.id} className={`agenda__chip agenda__chip--${item.kind}`} title={`${timeOf(item.startsAt)} · ${personOf(item)} · ${kindLabel(item.kind)}`}><b>{timeOf(item.startsAt)}</b> {personOf(item)}</span>)}
+            {shown.map((item) => <button key={item.id} type="button" className={`agenda__chip agenda__chip--${item.kind}`} title={`${timeOf(item.startsAt)} · ${personOf(item)} · ${kindLabel(item.kind)}. Clique para abrir a ficha.`} onClick={(event) => { event.stopPropagation(); setSelected(key); if (item.opportunityId) onOpenLead(item.opportunityId) }}><b>{timeOf(item.startsAt)}</b> {personOf(item)}</button>)}
             {list.length > shown.length && <span className="agenda__more">+{list.length - shown.length} mais</span>}
           </div>
         })}
@@ -249,7 +249,7 @@ export function AgendaPage({ session, leads, version, onNew }: { session: Sessio
       : !upcoming.length ? <div className="agenda__empty"><CalendarDays size={28} aria-hidden="true" /><b>Nenhum horário marcado</b><span>Use o botão de agenda em qualquer card, ou "Novo horário", para marcar uma consulta, exame ou reunião.</span></div>
       : view === 'lista' ? [...new Set(upcoming.map((item) => dayKey(item.startsAt)))].map((key) => <div className="agenda__day" key={key}><h3>{dayTitle(key)}</h3><ul>{upcoming.filter((item) => dayKey(item.startsAt) === key).map(row)}</ul></div>)
       : <div className="agenda__tablewrap"><table className="agenda__table"><thead><tr><th>Data</th><th>Hora</th><th>Cliente</th><th>Tipo</th><th>Observação</th><th>Google</th><th><span className="agenda__sr">Ações</span></th></tr></thead><tbody>
-        {upcoming.map((item) => <tr key={item.id}><td>{dayOf(item.startsAt)}</td><td>{timeOf(item.startsAt)} – {timeOf(item.endsAt)}</td><td><b>{personOf(item)}</b></td><td>{kindLabel(item.kind)}</td><td>{item.notes ?? '—'}</td><td><em className={item.inGoogle ? 'is-google' : ''}>{whereLabel(item)}</em></td><td><button type="button" className="icon-button" aria-label={`Cancelar horário de ${personOf(item)}`} title="Cancelar horário" onClick={() => void cancel(item.id)}><Trash2 size={16} /></button></td></tr>)}
+        {upcoming.map((item) => <tr key={item.id}><td>{dayOf(item.startsAt)}</td><td>{timeOf(item.startsAt)} – {timeOf(item.endsAt)}</td><td>{item.opportunityId ? <button type="button" className="agenda__link" title="Abrir a ficha do cliente" onClick={() => onOpenLead(item.opportunityId!)}>{personOf(item)}</button> : <b>{personOf(item)}</b>}</td><td>{kindLabel(item.kind)}</td><td>{item.notes ?? '—'}</td><td><em className={item.inGoogle ? 'is-google' : ''}>{whereLabel(item)}</em></td><td><button type="button" className="icon-button" aria-label={`Cancelar horário de ${personOf(item)}`} title="Cancelar horário" onClick={() => void cancel(item.id)}><Trash2 size={16} /></button></td></tr>)}
       </tbody></table></div>)}
   </section>
 }
