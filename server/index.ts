@@ -16,9 +16,10 @@ import { decryptSecret, encryptSecret } from './crypto.js'
 import { availableAtFor, balanceOf, canRequestPayout, commissionEffectFor, commissionFor, isValidCode, isValidNickname, maskCompanyName, maskPixKey, normalizePixKey, pixKeyTypes, rankingOf, slugifyCode, type PixKeyType } from './affiliates.js'
 import { pool, query, transaction } from './db.js'
 import { createEvolutionInstance, evolutionConfigured, evolutionLogout, evolutionMediaBase64, evolutionMessageId, evolutionQr, evolutionSendAudio, evolutionSendMedia, evolutionSendText, evolutionState, EvolutionError, setEvolutionWebhook } from './evolution.js'
-import { botGate, chooseBotReply, defaultBusinessHours, detectMeetingRequest, internationalPhone, isRepeatedReply, isWithinBusinessHours, splitKeywords, wantsHuman, type BotSettings } from './chatbot-logic.js'
+import { botGate, chooseBotReply, defaultBusinessHours, detectMeetingRequest, internationalPhone, isRepeatedReply, isWithinBusinessHours, periodsOf, splitKeywords, wantsHuman, type BotSettings } from './chatbot-logic.js'
 import { pickText } from './message-text.js'
 import { aiEnabledFor, catchUpAnalyses, scheduleAnalysis } from './lead-ai.js'
+import { accountEmail, authorizationUrl, deleteEvent, eventFor, exchangeCode, freeSlots, googleConfigured, insertEvent, listCalendars, listEvents, localTime, refreshAccessToken, revokeToken, weekdayOf } from './google-calendar.js'
 import { publishChat, subscribeCompany } from './events.js'
 import { openaiConfigured, transcribeAudio } from './openai.js'
 import { calculatePlanPrice, isPurchasablePlan } from './pricing.js'
@@ -1597,6 +1598,229 @@ const connectionSchema = z.object({
 const evolutionConnectionSchema = z.object({ channelName: z.string().trim().min(2).max(80) })
 
 const chatbotPlan = (plan: string) => plan === 'chatbot'
+
+// ───────── Google Agenda e agendamentos ─────────
+const googleRedirectUri = () => `${config.crmPublicUrl || 'https://crm.otimizai.net.br'}/api/integrations/google/callback`
+const canManageAgenda = (role: string) => ['owner', 'manager', 'otimiza_admin'].includes(role)
+const canBook = (role: string) => ['owner', 'manager', 'agent', 'otimiza_admin'].includes(role)
+
+type GoogleConnection = { google_email: string; refresh_token_encrypted: string; calendar_id: string; calendar_name: string | null }
+const googleConnectionOf = async (companyId: string) => (await query<GoogleConnection>('SELECT google_email, refresh_token_encrypted, calendar_id, calendar_name FROM google_calendar_connections WHERE company_id = $1', [companyId])).rows[0] ?? null
+const googleAccessFor = async (connection: GoogleConnection) => refreshAccessToken(decryptSecret(connection.refresh_token_encrypted))
+
+app.get('/api/integrations/google', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  const connection = await googleConnectionOf(scope.companyId)
+  return { configured: googleConfigured(), connected: Boolean(connection), email: connection?.google_email ?? null, calendarId: connection?.calendar_id ?? null, calendarName: connection?.calendar_name ?? null }
+})
+
+app.post('/api/integrations/google/connect', { preHandler: authenticate, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  if (!canManageAgenda(scope.role)) return reply.code(403).send({ error: 'Só o titular ou o gerente pode conectar a agenda.' })
+  if (!googleConfigured()) return reply.code(503).send({ error: 'A integração com o Google ainda não foi configurada no servidor.' })
+  const state = app.jwt.sign({ purpose: 'gcal', companyId: scope.companyId, userId: scope.userId }, { expiresIn: '10m' })
+  return { url: authorizationUrl(state, googleRedirectUri()) }
+})
+
+// O Google devolve o navegador para cá: não tem login do CRM, quem vale é o "state" assinado na hora de conectar.
+app.get('/api/integrations/google/callback', async (request, reply) => {
+  const queryString = request.query as { code?: string; state?: string; error?: string }
+  const back = (result: 'ok' | 'erro') => reply.redirect(`${config.crmPublicUrl || 'https://crm.otimizai.net.br'}/app?google=${result}`)
+  let state: { purpose?: string; companyId?: string; userId?: string }
+  try { state = app.jwt.verify(String(queryString.state ?? '')) } catch { return back('erro') }
+  if (state.purpose !== 'gcal' || !state.companyId || queryString.error || !queryString.code) return back('erro')
+  try {
+    const tokens = await exchangeCode(queryString.code, googleRedirectUri())
+    // Sem refresh token não dá para marcar eventos depois; acontece quando o Google já tinha uma autorização antiga.
+    if (!tokens.refresh_token) return back('erro')
+    const email = await accountEmail(tokens.access_token)
+    await query(
+      `INSERT INTO google_calendar_connections (company_id, google_email, refresh_token_encrypted, calendar_id, calendar_name, connected_by)
+       VALUES ($1, $2, $3, 'primary', $2, $4)
+       ON CONFLICT (company_id) DO UPDATE SET google_email = EXCLUDED.google_email, refresh_token_encrypted = EXCLUDED.refresh_token_encrypted, calendar_id = 'primary', calendar_name = EXCLUDED.google_email, connected_by = EXCLUDED.connected_by, updated_at = now()`,
+      [state.companyId, email || 'conta Google', encryptSecret(tokens.refresh_token), state.userId ?? null],
+    )
+    return back('ok')
+  } catch (error) {
+    app.log.error({ err: error }, 'Falha ao conectar o Google Agenda')
+    return back('erro')
+  }
+})
+
+app.get('/api/integrations/google/calendars', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  const connection = await googleConnectionOf(scope.companyId)
+  if (!connection) return reply.code(409).send({ error: 'Conecte a conta Google primeiro.' })
+  try { return await listCalendars(await googleAccessFor(connection)) } catch (error) { return reply.code(502).send({ error: error instanceof Error ? error.message : 'Não foi possível listar as agendas.' }) }
+})
+
+app.put('/api/integrations/google/calendar', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  if (!canManageAgenda(scope.role)) return reply.code(403).send({ error: 'Só o titular ou o gerente pode escolher a agenda.' })
+  const parsed = z.object({ calendarId: z.string().trim().min(1).max(200), calendarName: z.string().trim().max(200).optional() }).safeParse(request.body)
+  if (!parsed.success) return reply.code(400).send({ error: 'Escolha uma agenda.' })
+  const { rowCount } = await query('UPDATE google_calendar_connections SET calendar_id = $2, calendar_name = $3, updated_at = now() WHERE company_id = $1', [scope.companyId, parsed.data.calendarId, parsed.data.calendarName ?? parsed.data.calendarId])
+  if (!rowCount) return reply.code(409).send({ error: 'Conecte a conta Google primeiro.' })
+  return { calendarId: parsed.data.calendarId, calendarName: parsed.data.calendarName ?? parsed.data.calendarId }
+})
+
+app.delete('/api/integrations/google', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  if (!canManageAgenda(scope.role)) return reply.code(403).send({ error: 'Só o titular ou o gerente pode desconectar a agenda.' })
+  const connection = await googleConnectionOf(scope.companyId)
+  if (connection) await revokeToken(decryptSecret(connection.refresh_token_encrypted))
+  await query('DELETE FROM google_calendar_connections WHERE company_id = $1', [scope.companyId])
+  return reply.code(204).send()
+})
+
+// Compromissos que ocupam a agenda no intervalo: os marcados pelo CRM e, com Google ligado, os eventos da agenda escolhida.
+const busyBetween = async (companyId: string, from: Date, to: Date) => {
+  const crm = await query<{ starts_at: string; ends_at: string }>(`SELECT starts_at, ends_at FROM appointments WHERE company_id = $1 AND status = 'scheduled' AND starts_at < $3 AND ends_at > $2`, [companyId, from, to])
+  const busy = crm.rows.map((row) => ({ start: new Date(row.starts_at), end: new Date(row.ends_at) }))
+  let warning: string | null = null
+  let google = false
+  const connection = await googleConnectionOf(companyId)
+  if (connection) {
+    try {
+      const events = await listEvents(await googleAccessFor(connection), connection.calendar_id, from, to)
+      busy.push(...events.map((event) => ({ start: event.start, end: event.end })))
+      google = true
+    } catch (error) {
+      warning = 'Não consegui ler o Google Agenda agora; os horários consideram só o que foi marcado pelo CRM.'
+      app.log.warn({ err: error, companyId }, 'Falha ao ler eventos do Google Agenda')
+    }
+  }
+  return { busy, warning, google }
+}
+
+const workPeriodsFor = async (companyId: string, date: string) => {
+  const hours = (await loadBotSettings(companyId)).business_hours
+  // Sem horário de funcionamento configurado, usa 08h às 18h de segunda a sábado.
+  const days = hours.enabled ? hours.days : [1, 2, 3, 4, 5, 6]
+  const periods = hours.enabled ? periodsOf(hours) : [{ start: '08:00', end: '18:00' }]
+  return days.includes(weekdayOf(date)) ? periods : []
+}
+
+app.get('/api/calendar/slots', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  const parsed = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), duration: z.coerce.number().int().min(15).max(240).default(30) }).safeParse(request.query)
+  if (!parsed.success) return reply.code(400).send({ error: 'Informe a data e a duração.' })
+  const periods = await workPeriodsFor(scope.companyId, parsed.data.date)
+  const { busy, warning, google } = await busyBetween(scope.companyId, localTime(parsed.data.date, '00:00'), localTime(parsed.data.date, '23:59'))
+  return { date: parsed.data.date, slots: freeSlots({ date: parsed.data.date, periods, durationMin: parsed.data.duration, stepMin: 30, busy }), google, warning, closed: periods.length === 0 }
+})
+
+const appointmentView = (row: { id: string; opportunity_id: string | null; kind: string; title: string | null; notes: string | null; starts_at: string; ends_at: string; status: string; google_event_id: string | null; google_sync_error: string | null; contact_name?: string | null }) =>
+  ({ id: row.id, opportunityId: row.opportunity_id, kind: row.kind, title: row.title, notes: row.notes, startsAt: row.starts_at, endsAt: row.ends_at, status: row.status, inGoogle: Boolean(row.google_event_id), googleError: row.google_sync_error, contactName: row.contact_name ?? null })
+
+app.get('/api/appointments', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  const parsed = z.object({ opportunityId: z.string().uuid().optional() }).safeParse(request.query)
+  if (!parsed.success) return reply.code(400).send({ error: 'Lead inválido.' })
+  const { rows } = await query<Parameters<typeof appointmentView>[0]>(
+    `SELECT a.id, a.opportunity_id, a.kind, a.title, a.notes, a.starts_at, a.ends_at, a.status, a.google_event_id, a.google_sync_error, ct.name AS contact_name
+     FROM appointments a LEFT JOIN contacts ct ON ct.id = a.contact_id
+     WHERE a.company_id = $1 AND a.status = 'scheduled' AND a.ends_at > now() AND ($2::uuid IS NULL OR a.opportunity_id = $2)
+     ORDER BY a.starts_at LIMIT 50`, [scope.companyId, parsed.data.opportunityId ?? null])
+  return rows.map(appointmentView)
+})
+
+const appointmentSchema = z.object({
+  opportunityId: z.string().uuid(),
+  kind: z.enum(['consulta', 'exame', 'reuniao', 'outro']).default('consulta'),
+  title: z.string().trim().max(160).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  startsAt: z.string().datetime({ offset: true }),
+  durationMin: z.coerce.number().int().min(15).max(480).default(30),
+})
+
+// Marca o horário, cria o evento no Google (se estiver ligado) e leva o card para Ganhos, como no atendimento da clínica.
+app.post('/api/appointments', { preHandler: authenticate, config: { rateLimit: { max: 120, timeWindow: '1 hour' } } }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  if (!canBook(scope.role)) return reply.code(403).send({ error: 'Você não pode marcar horários.' })
+  const parsed = appointmentSchema.safeParse(request.body)
+  if (!parsed.success) return reply.code(400).send({ error: 'Confira o tipo, a data e o horário.' })
+  const input = parsed.data
+  const start = new Date(input.startsAt)
+  const end = new Date(start.getTime() + input.durationMin * 60_000)
+  if (start.getTime() < Date.now() - 5 * 60_000) return reply.code(400).send({ error: 'Escolha um horário que ainda não passou.' })
+  const lead = (await query<{ id: string; contact_id: string; pipeline_id: string; stage_kind: string; name: string | null; phone: string }>(
+    `SELECT o.id, o.contact_id, o.pipeline_id, ps.kind AS stage_kind, c.name, c.phone_e164 AS phone FROM opportunities o JOIN pipeline_stages ps ON ps.id = o.stage_id JOIN contacts c ON c.id = o.contact_id
+     WHERE o.id = $1 AND o.company_id = $2`, [input.opportunityId, scope.companyId])).rows[0]
+  if (!lead) return reply.code(404).send({ error: 'Lead não encontrado.' })
+
+  // Uma empresa por vez: dois atendentes marcando o mesmo horário não passam os dois.
+  const created = await transaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`agenda:${scope.companyId}`])
+    const clash = await client.query(`SELECT 1 FROM appointments WHERE company_id = $1 AND status = 'scheduled' AND starts_at < $3 AND ends_at > $2 LIMIT 1`, [scope.companyId, start, end])
+    if (clash.rowCount) return null
+    return (await client.query<{ id: string }>(
+      `INSERT INTO appointments (company_id, opportunity_id, contact_id, kind, title, notes, starts_at, ends_at, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [scope.companyId, lead.id, lead.contact_id, input.kind, input.title || null, input.notes || null, start, end, scope.userId])).rows[0].id
+  })
+  if (!created) return reply.code(409).send({ error: 'Esse horário já está ocupado. Escolha outro.' })
+
+  let googleWarning: string | null = null
+  let inGoogle = false
+  const connection = await googleConnectionOf(scope.companyId)
+  if (connection) {
+    try {
+      const token = await googleAccessFor(connection)
+      const { busy } = await busyBetween(scope.companyId, start, end).catch(() => ({ busy: [] as Array<{ start: Date; end: Date }> }))
+      // Evento que já estava no Google (marcado fora do CRM) no mesmo horário: avisa, mas o agendamento do CRM fica.
+      if (busy.filter((item) => item.start < end && item.end > start).length > 1) googleWarning = 'Já havia outro compromisso nesse horário no Google Agenda.'
+      const eventId = await insertEvent(token, connection.calendar_id, eventFor({ kind: input.kind, contactName: lead.name, phone: lead.phone, title: input.title, notes: input.notes, start, durationMin: input.durationMin, crmUrl: config.crmPublicUrl || undefined }))
+      await query('UPDATE appointments SET google_event_id = $2, google_sync_error = NULL, updated_at = now() WHERE id = $1', [created, eventId])
+      inGoogle = true
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao criar o evento no Google.'
+      googleWarning = `Horário marcado no CRM, mas não consegui criar o evento no Google: ${message}`
+      await query('UPDATE appointments SET google_sync_error = $2, updated_at = now() WHERE id = $1', [created, message.slice(0, 300)])
+      app.log.error({ err: error, companyId: scope.companyId }, 'Falha ao criar evento no Google Agenda')
+    }
+  }
+
+  // Marcou o horário: o card vai para Ganhos (só se ainda estiver numa etapa aberta).
+  let movedToWon = false
+  if (lead.stage_kind === 'open') {
+    const won = (await query<{ id: string }>(`SELECT id FROM pipeline_stages WHERE pipeline_id = $1 AND kind = 'won' ORDER BY position LIMIT 1`, [lead.pipeline_id])).rows[0]
+    if (won) {
+      await query(`UPDATE opportunities SET stage_id = $3, stage_locked_until = now() + interval '12 hours', last_activity_at = now(), updated_at = now() WHERE id = $1 AND company_id = $2`, [lead.id, scope.companyId, won.id])
+      movedToWon = true
+    }
+  }
+  // O pedido de horário que a IA/bot anotou no card já foi atendido.
+  await query(`UPDATE lead_requests SET status = 'done', updated_at = now() WHERE company_id = $1 AND opportunity_id = $2 AND kind = 'meeting' AND status = 'pending'`, [scope.companyId, lead.id]).catch(() => undefined)
+  await query(`INSERT INTO audit_logs (company_id, actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1, $2, 'created', 'appointment', $3, $4::jsonb)`, [scope.companyId, scope.userId, created, JSON.stringify({ kind: input.kind, startsAt: start.toISOString(), inGoogle })]).catch(() => undefined)
+  return reply.code(201).send({ id: created, startsAt: start.toISOString(), endsAt: end.toISOString(), inGoogle, movedToWon, warning: googleWarning })
+})
+
+app.delete('/api/appointments/:id', { preHandler: authenticate }, async (request, reply) => {
+  const scope = await companyScope(request, reply)
+  if (!scope) return
+  if (!canBook(scope.role)) return reply.code(403).send({ error: 'Você não pode cancelar horários.' })
+  const params = z.object({ id: z.string().uuid() }).safeParse(request.params)
+  if (!params.success) return reply.code(400).send({ error: 'Agendamento inválido.' })
+  const { rows } = await query<{ google_event_id: string | null }>(`UPDATE appointments SET status = 'canceled', updated_at = now() WHERE id = $1 AND company_id = $2 AND status = 'scheduled' RETURNING google_event_id`, [params.data.id, scope.companyId])
+  if (!rows[0]) return reply.code(404).send({ error: 'Agendamento não encontrado.' })
+  let warning: string | null = null
+  const connection = rows[0].google_event_id ? await googleConnectionOf(scope.companyId) : null
+  if (connection && rows[0].google_event_id) {
+    try { await deleteEvent(await googleAccessFor(connection), connection.calendar_id, rows[0].google_event_id) } catch (error) {
+      warning = 'Cancelado no CRM, mas o evento continua no Google Agenda; apague por lá.'
+      app.log.error({ err: error, companyId: scope.companyId }, 'Falha ao apagar evento do Google Agenda')
+    }
+  }
+  return { id: params.data.id, status: 'canceled', warning }
+})
 
 app.get('/api/integrations/whatsapp', { preHandler: authenticate }, async (request, reply) => {
   const scope = await companyScope(request, reply)
