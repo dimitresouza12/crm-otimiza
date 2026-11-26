@@ -11,6 +11,7 @@ import {
   ChevronsRight,
   CircleDollarSign,
   CircleHelp,
+  CalendarPlus,
   CheckCircle2,
   CircleAlert,
   CalendarDays,
@@ -49,6 +50,7 @@ import { ChatDrawer, ChatPage } from './ChatPage'
 import { ChatbotPage } from './ChatbotPage'
 import { BillingCheckout } from './BillingCheckout'
 import { AffiliateArea } from './AffiliateArea'
+import { GoogleCalendarPanel, LeadAppointments, ScheduleForm, type ScheduleTarget } from './Schedule'
 import { AdminAffiliatesPage, AdminChatbotPage, AdminSubscriptionsPage, AdminTeamPage, AdminTrafficPage, TrafficAccessCard } from './AdminPanel'
 import { connectEvents, onChatEvent } from './lib/events'
 
@@ -299,11 +301,11 @@ function RequestBadges({ lead }: { lead: Lead }) {
   return <div className="lead-card__alerts">{kinds.map((kind) => <span key={kind} className={`lead-alert lead-alert--${kind}`} title={(lead.requests ?? []).find((request) => request.kind === kind)?.text ?? requestLabel[kind]}>{kind === 'meeting' ? <CalendarDays size={11} /> : <MessageCircleMore size={11} />}{requestBadge[kind]}</span>)}</div>
 }
 
-function LeadCard({ lead, onClick, onOpenChat, onDragStart, onDragEnd, compact = false }: { lead: Lead; onClick: () => void; onOpenChat?: () => void; onDragStart?: (event: DragEvent<HTMLButtonElement>) => void; onDragEnd?: () => void; compact?: boolean }) {
+function LeadCard({ lead, onClick, onOpenChat, onSchedule, onDragStart, onDragEnd, compact = false }: { lead: Lead; onClick: () => void; onOpenChat?: () => void; onSchedule?: () => void; onDragStart?: (event: DragEvent<HTMLButtonElement>) => void; onDragEnd?: () => void; compact?: boolean }) {
   if (compact) {
     return (
       <button className="lead-card lead-card--compact" onClick={onClick} type="button" draggable={Boolean(onDragStart)} onDragStart={onDragStart} onDragEnd={onDragEnd} title={`${lead.name} · ${lead.source} · ${lead.channel}`}>
-        <div className="lead-card__head"><Avatar initials={lead.initials} small /><strong>{lead.name}</strong>{onOpenChat && <span className="lead-card__actions"><span className="lead-card__chat lead-card__chat--whatsapp" role="button" tabIndex={0} title="Abrir conversa no WhatsApp" aria-label={`Abrir conversa no WhatsApp com ${lead.name}`} draggable={false} onClick={(event) => { event.stopPropagation(); onOpenChat() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onOpenChat() } }}><WhatsAppIcon size={17} /></span></span>}</div>
+        <div className="lead-card__head"><Avatar initials={lead.initials} small /><strong>{lead.name}</strong>{(onOpenChat || onSchedule) && <span className="lead-card__actions">{onSchedule && <span className="lead-card__chat lead-card__chat--agenda" role="button" tabIndex={0} title="Agendar horário" aria-label={`Agendar horário para ${lead.name}`} draggable={false} onClick={(event) => { event.stopPropagation(); onSchedule() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onSchedule() } }}><CalendarPlus size={16} /></span>}{onOpenChat && <span className="lead-card__chat lead-card__chat--whatsapp" role="button" tabIndex={0} title="Abrir conversa no WhatsApp" aria-label={`Abrir conversa no WhatsApp com ${lead.name}`} draggable={false} onClick={(event) => { event.stopPropagation(); onOpenChat() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onOpenChat() } }}><WhatsAppIcon size={17} /></span>}</span>}</div>
         <p>{lead.lastMessage}</p>
         <RequestBadges lead={lead} />
         <div className="lead-card__foot"><LeadInterest temperature={lead.temperature} /><span className="lead-card__time" title={lead.time}>{compactTime(lead.time)}</span><b>{lead.value ? money(lead.value) : '—'}</b></div>
@@ -316,7 +318,7 @@ function LeadCard({ lead, onClick, onOpenChat, onDragStart, onDragEnd, compact =
         <Avatar initials={lead.initials} />
         <LeadInterest temperature={lead.temperature} />
       </div>
-      <div className="lead-card__name-row"><strong>{lead.name}</strong>{onOpenChat && <span className="lead-card__actions"><span className="lead-card__chat lead-card__chat--whatsapp" role="button" tabIndex={0} title="Abrir conversa no WhatsApp" aria-label={`Abrir conversa no WhatsApp com ${lead.name}`} draggable={false} onClick={(event) => { event.stopPropagation(); onOpenChat() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onOpenChat() } }}><WhatsAppIcon size={17} /></span></span>}</div>
+      <div className="lead-card__name-row"><strong>{lead.name}</strong>{(onOpenChat || onSchedule) && <span className="lead-card__actions">{onSchedule && <span className="lead-card__chat lead-card__chat--agenda" role="button" tabIndex={0} title="Agendar horário" aria-label={`Agendar horário para ${lead.name}`} draggable={false} onClick={(event) => { event.stopPropagation(); onSchedule() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onSchedule() } }}><CalendarPlus size={16} /></span>}{onOpenChat && <span className="lead-card__chat lead-card__chat--whatsapp" role="button" tabIndex={0} title="Abrir conversa no WhatsApp" aria-label={`Abrir conversa no WhatsApp com ${lead.name}`} draggable={false} onClick={(event) => { event.stopPropagation(); onOpenChat() }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onOpenChat() } }}><WhatsAppIcon size={17} /></span>}</span>}</div>
       <p>{lead.lastMessage}</p>
       <RequestBadges lead={lead} />
       <div className="lead-card__tags"><span>{lead.source}</span><span>{lead.channel}</span></div>
@@ -531,7 +533,7 @@ function Dashboard({ session, onNavigate, onOpenLead, onFocusStage, onSearchLead
   )
 }
 
-function Crm({ leads, channel, setChannel, onSelectLead, onAddLead, onMoveLead, onOpenChat, focusStage, onFocusHandled }: { leads: Lead[]; channel: Channel; setChannel: (channel: Channel) => void; onSelectLead: (lead: Lead) => void; onAddLead: () => void; onOpenChat?: (lead: Lead) => void; onMoveLead: (leadId: Lead['id'], stage: Stage) => void; focusStage?: Stage | null; onFocusHandled?: () => void }) {
+function Crm({ leads, channel, setChannel, onSelectLead, onAddLead, onMoveLead, onOpenChat, onSchedule, focusStage, onFocusHandled }: { onSchedule?: (lead: Lead) => void; leads: Lead[]; channel: Channel; setChannel: (channel: Channel) => void; onSelectLead: (lead: Lead) => void; onAddLead: () => void; onOpenChat?: (lead: Lead) => void; onMoveLead: (leadId: Lead['id'], stage: Stage) => void; focusStage?: Stage | null; onFocusHandled?: () => void }) {
   const readPref = <T,>(key: string, fallback: T): T => { try { const raw = localStorage.getItem(key); return raw === null ? fallback : JSON.parse(raw) as T } catch { return fallback } }
   const [compact, setCompact] = useState<boolean>(() => readPref('otimiza-kanban-compact', true))
   const [finalOpen, setFinalOpen] = useState<Stage[]>(() => readPref<Stage[]>('otimiza-kanban-final-open', []))
@@ -591,7 +593,7 @@ function Crm({ leads, channel, setChannel, onSelectLead, onAddLead, onMoveLead, 
           >
             <header><div><span className="column-marker"/><h2>{stage}</h2><b>{columnLeads.length}</b></div>{isFinalStage(stage) ? <button type="button" aria-label={`Recolher ${stage}`} title="Recolher coluna" onClick={() => toggleFinal(stage)}><ChevronsRight size={17}/></button> : <button type="button" aria-label={`Ações de ${stage}`}><MoreHorizontal size={18}/></button>}</header>
             <div className="column-value">{total ? money(total) : '—'}</div>
-            <div className="column-cards">{columnLeads.map((lead) => <LeadCard key={lead.id} lead={lead} compact={compact} onClick={() => onSelectLead(lead)} onOpenChat={onOpenChat && lead.phone ? () => onOpenChat(lead) : undefined} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', String(lead.id)); setDraggingId(lead.id) }} onDragEnd={() => { setDraggingId(null); setOverStage(null) }} />)}</div>
+            <div className="column-cards">{columnLeads.map((lead) => <LeadCard key={lead.id} lead={lead} compact={compact} onClick={() => onSelectLead(lead)} onOpenChat={onOpenChat && lead.phone ? () => onOpenChat(lead) : undefined} onSchedule={onSchedule && lead.opportunityId ? () => onSchedule(lead) : undefined} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', String(lead.id)); setDraggingId(lead.id) }} onDragEnd={() => { setDraggingId(null); setOverStage(null) }} />)}</div>
             <button className="add-card" type="button" onClick={onAddLead}><Plus size={16} /> Adicionar lead</button>
           </article>
         })}
@@ -741,19 +743,23 @@ function NotificationsPanel({ notifications, onClose, onNavigate }: { notificati
 }
 
 function Integrations({ session, account, onRequestAccess, onOpenChatbot, onTrafficAccessChange }: { session: Session | null; account: { plan: string; uses_automation: boolean; role: string; traffic_access_granted_at: string | null } | null; onRequestAccess: () => void; onOpenChatbot: () => void; onTrafficAccessChange: (grantedAt: string | null) => void }) {
-  const [provider, setProvider] = useState<'evolution' | 'uazapi'>('evolution')
+  const [provider, setProvider] = useState<'evolution' | 'uazapi' | 'google'>(() => new URLSearchParams(window.location.search).get('google') ? 'google' : 'evolution')
   const chatbotEnabled = account?.plan === 'chatbot'
-  const detail = provider === 'evolution'
+  const googleFlag = ((): 'ok' | 'erro' | null => { const value = new URLSearchParams(window.location.search).get('google'); return value === 'ok' || value === 'erro' ? value : null })()
+  const detail = provider === 'google'
+    ? { eyebrow: 'AGENDA', title: 'Google Agenda', text: 'Marque consultas, exames e reuniões direto do card e crie o evento na sua agenda do Google.', steps: ['Conecte a conta Google da empresa', 'Escolha em qual agenda marcar', 'Use o botão de agenda no card'] }
+    : provider === 'evolution'
     ? { eyebrow: 'CONEXÃO POR QR CODE', title: 'Conecte seu WhatsApp', text: 'Use a Evolution hospedada pela Otimiza AI para registrar conversas, leads, etapas e vendas no CRM.', steps: ['Dê um nome ao número', 'Escaneie o QR Code com o WhatsApp', 'Acompanhe os dados no CRM'] }
     : { eyebrow: 'CHATBOT E AUTOMAÇÃO', title: chatbotEnabled ? 'Configure seu chatbot' : 'Chatbot e automação sob demanda', text: chatbotEnabled ? 'Seu número pode usar respostas por regras configuradas na aba Chatbot.' : 'Chatbot e automação são serviços opcionais da Otimiza AI, definidos conforme o diagnóstico da empresa.', steps: chatbotEnabled ? ['Conecte o número pela Evolution', 'Configure regras e mensagens no Chatbot', 'Acompanhe os resultados no CRM'] : ['Comece pelo CRM e pelo WhatsApp', 'Solicite o diagnóstico quando precisar automatizar', 'A equipe Otimiza AI cuida da implantação'] }
   return <>
     <section className="page-head integration-head"><div><span className="eyebrow">CONEXÕES</span><h1>Integrações</h1><p>Conecte seu WhatsApp e acompanhe cada atendimento no funil.</p></div><span className="security-status"><ShieldCheck size={16}/> Dados protegidos</span></section>
     <section className="integration-layout"><div className="integration-list">
       <button className={`integration-item ${provider === 'evolution' ? 'is-current' : ''}`} onClick={() => setProvider('evolution')} type="button"><span className="integration-logo integration-logo--whatsapp"><MessageCircleMore size={20}/></span><span><b>WhatsApp por QR Code</b><small>Evolution · conexão em poucos passos</small></span><em>Comece aqui</em><ChevronRight size={17}/></button>
+      <button className={`integration-item ${provider === 'google' ? 'is-current' : ''}`} onClick={() => setProvider('google')} type="button"><span className="integration-logo integration-logo--google"><CalendarDays size={20}/></span><span><b>Google Agenda</b><small>Consultas, exames e reuniões</small></span><em className="integration-item__state">Novo</em><ChevronRight size={17}/></button>
       <button className={`integration-item ${provider === 'uazapi' ? 'is-current' : ''}`} onClick={() => setProvider('uazapi')} type="button"><span className="integration-logo integration-logo--otimiza"><img src={otimizaSymbol} alt=""/></span><span><b>Chatbot e automação</b><small>Serviço adicional Otimiza AI</small></span><em className="integration-item__state">{chatbotEnabled ? 'Disponível' : 'Opcional'}</em><ChevronRight size={17}/></button>
     </div><article className="connection-detail panel"><span className="eyebrow">{detail.eyebrow}</span><h2>{detail.title}</h2><p>{detail.text}</p><div className="connection-steps">{detail.steps.map((step, index) => <div key={step}><span>{index + 1}</span><p>{step}</p></div>)}</div>
-      {provider === 'evolution' ? <EvolutionConnectionPanel session={session} onRequestAccess={onRequestAccess} /> : <div className="connection-started"><CheckCircle2 size={19}/><div><b>{chatbotEnabled ? 'Seu Chatbot está disponível' : 'Disponível quando sua empresa precisar'}</b><p>{chatbotEnabled ? 'Abra a aba Chatbot para conectar a instância e configurar as regras do seu número.' : 'A equipe Otimiza AI orienta a configuração depois do diagnóstico comercial.'}</p></div></div>}
-      {provider === 'uazapi' && chatbotEnabled && <button className="primary-button" type="button" onClick={onOpenChatbot}>Abrir Chatbot <ArrowRight size={16}/></button>}<small className="connection-note">{provider === 'evolution' ? 'O QR Code conecta o número à sua empresa e as novas mensagens passam a alimentar o CRM.' : 'A UAZAPI só é usada para Chatbot ou Automação. Nenhuma integração com Meta é necessária nesta fase.'}</small>
+      {provider === 'google' ? <GoogleCalendarPanel session={session} canManage={account?.role === 'owner' || account?.role === 'manager'} resultFlag={googleFlag} /> : provider === 'evolution' ? <EvolutionConnectionPanel session={session} onRequestAccess={onRequestAccess} /> : <div className="connection-started"><CheckCircle2 size={19}/><div><b>{chatbotEnabled ? 'Seu Chatbot está disponível' : 'Disponível quando sua empresa precisar'}</b><p>{chatbotEnabled ? 'Abra a aba Chatbot para conectar a instância e configurar as regras do seu número.' : 'A equipe Otimiza AI orienta a configuração depois do diagnóstico comercial.'}</p></div></div>}
+      {provider === 'uazapi' && chatbotEnabled && <button className="primary-button" type="button" onClick={onOpenChatbot}>Abrir Chatbot <ArrowRight size={16}/></button>}<small className="connection-note">{provider === 'google' ? 'Você pode desconectar quando quiser. O CRM só cria, e cancela, os eventos que ele mesmo marcou.' : provider === 'evolution' ? 'O QR Code conecta o número à sua empresa e as novas mensagens passam a alimentar o CRM.' : 'A UAZAPI só é usada para Chatbot ou Automação. Nenhuma integração com Meta é necessária nesta fase.'}</small>
     </article></section>
     {session && account?.role === 'owner' && <TrafficAccessCard session={session} grantedAt={account.traffic_access_granted_at} onChange={onTrafficAccessChange}/>}
   </>
@@ -1024,7 +1030,7 @@ const describeAiChange = (applied: AiInfo['events'][number]['applied']) => [
   applied.sale && `Venda detectada de ${money(Number(applied.sale.amount))} (em revisão)`,
 ].filter(Boolean) as string[]
 
-function LeadDrawer({ lead, session, onClose, onAdvance, onRegisterSale, onSourceSaved, onOpenChat, onResolveRequest }: { lead: Lead; session: Session | null; onClose: () => void; onAdvance: () => void; onRegisterSale: () => void; onSourceSaved: (source: string) => Promise<void>; onOpenChat?: () => void; onResolveRequest: (requestId: string) => Promise<void> }) {
+function LeadDrawer({ lead, session, onClose, onAdvance, onRegisterSale, onSourceSaved, onOpenChat, onResolveRequest, onSchedule, scheduleVersion }: { onSchedule?: (hint?: { when: string | null; text: string | null }) => void; scheduleVersion?: number; lead: Lead; session: Session | null; onClose: () => void; onAdvance: () => void; onRegisterSale: () => void; onSourceSaved: (source: string) => Promise<void>; onOpenChat?: () => void; onResolveRequest: (requestId: string) => Promise<void> }) {
   const currentIndex = stages.indexOf(lead.stage)
   const [resolving, setResolving] = useState<string | null>(null)
   const [requestError, setRequestError] = useState('')
@@ -1057,12 +1063,14 @@ function LeadDrawer({ lead, session, onClose, onAdvance, onRegisterSale, onSourc
   return <aside className="drawer" aria-label={`Detalhes de ${lead.name}`}>
     <header className="drawer__header"><button onClick={onClose} type="button" aria-label="Fechar detalhes"><X size={20}/></button><span>DETALHE DO LEAD</span><button type="button" aria-label="Mais ações"><MoreHorizontal size={21}/></button></header>
     <div className="drawer__person"><Avatar initials={lead.initials}/><div><h2>{lead.name}</h2><p>{lead.phone ? `+${lead.phone.replace(/\D/g, '')}` : 'Sem telefone'}</p></div><button className="icon-button" type="button" aria-label="Abrir WhatsApp"><MessageCircleMore size={18}/></button></div>
+    {onSchedule && <button className="drawer__schedule" type="button" onClick={() => onSchedule()}><CalendarPlus size={17} aria-hidden="true" /> Agendar horário</button>}
+    {session && lead.opportunityId && <LeadAppointments session={session} opportunityId={lead.opportunityId} refreshKey={scheduleVersion ?? 0} />}
     <div className="drawer__stage"><span>ETAPA ATUAL</span><button type="button">{lead.stage}<ChevronDown size={16}/></button></div>
     {!!lead.requests?.length && <section className="drawer__section drawer__requests"><h3>Precisa da sua atenção</h3>{requestError && <p className="form-error">{requestError}</p>}<ul>{lead.requests.map((request) => <li key={request.id} className={`request--${request.kind}`}>
       <div className="request__head"><b>{request.kind === 'meeting' ? <CalendarDays size={15} /> : <MessageCircleMore size={15} />}{requestLabel[request.kind]}</b><small>{new Date(request.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>
       {request.when && <p className="request__when">Horário citado: <strong>{request.when}</strong></p>}
       {request.text && <blockquote>“{request.text}”</blockquote>}
-      <div className="request__actions">{onOpenChat && <button className="secondary-button" type="button" onClick={onOpenChat}>Abrir conversa</button>}<button className="primary-button" type="button" disabled={resolving === request.id} onClick={() => void resolveRequest(request.id)}>{resolving === request.id ? 'Salvando...' : 'Marcar como tratado'}</button></div>
+      <div className="request__actions">{onOpenChat && <button className="secondary-button" type="button" onClick={onOpenChat}>Abrir conversa</button>}{request.kind === 'meeting' && onSchedule && <button className="primary-button" type="button" onClick={() => onSchedule({ when: request.when, text: request.text })}><CalendarPlus size={15} aria-hidden="true" /> Marcar no Google Agenda</button>}<button className="primary-button" type="button" disabled={resolving === request.id} onClick={() => void resolveRequest(request.id)}>{resolving === request.id ? 'Salvando...' : 'Marcar como tratado'}</button></div>
     </li>)}</ul></section>}
     {ai?.summary && <div className="drawer__insight"><Sparkles size={18}/><div><b>Leitura da Otimiza AI</b><p>{ai.summary}</p></div></div>}
     {!!ai?.events.length && <section className="drawer__section"><h3>Por que mudou?</h3><ul className="ai-history">{ai.events.map((event) => <li key={event.id}><b>{describeAiChange(event.applied).join(' · ')}</b>{event.reason && <p>{event.reason}</p>}<small>{new Date(event.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></li>)}</ul></section>}
@@ -1093,7 +1101,7 @@ export default function App() {
   const [route, setRoute] = useState<PublicRoute>(() => routeFromPath(window.location.pathname))
   const [salesWhatsapp, setSalesWhatsapp] = useState('')
   const [asaasEnabled, setAsaasEnabled] = useState(false)
-  const [page, setPage] = useState<Page>('dashboard')
+  const [page, setPage] = useState<Page>(() => new URLSearchParams(window.location.search).get('google') ? 'configuracoes' : 'dashboard')
   const [channel, setChannel] = useState<Channel>('Todos os canais')
   const [leads, setLeads] = useState(initialLeads)
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
@@ -1122,6 +1130,13 @@ export default function App() {
   }, [mobileMenuOpen])
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [showLeadForm, setShowLeadForm] = useState(false)
+  const [scheduleTarget, setScheduleTarget] = useState<(ScheduleTarget & { hint?: { when: string | null; text: string | null } }) | null>(null)
+  const [scheduleVersion, setScheduleVersion] = useState(0)
+  const [scheduleNotice, setScheduleNotice] = useState('')
+  const openSchedule = (lead: Lead, hint?: { when: string | null; text: string | null }) => {
+    if (!lead.opportunityId) return
+    setScheduleTarget({ opportunityId: lead.opportunityId, name: lead.name, hint: hint ?? (lead.requests ?? []).filter((request) => request.kind === 'meeting').map((request) => ({ when: request.when, text: request.text }))[0] })
+  }
   const [showSaleForm, setShowSaleForm] = useState(false)
   const [syncError, setSyncError] = useState('')
   const [chatLead, setChatLead] = useState<Lead | null>(null)
@@ -1329,7 +1344,7 @@ export default function App() {
 
   const renderContent = () => {
     if (page === 'dashboard') return <Dashboard session={session!} onNavigate={setPage} onOpenLead={(lead) => { setSelectedLead(lead); setPage('crm') }} onFocusStage={(stage) => { setFocusStage(stage); setPage('crm') }} onSearchLeads={(text) => { setLeadsSearch(text); setPage('leads') }} metrics={metrics} leads={leads} sales={sales} />
-    if (page === 'crm') return <Crm leads={leads} channel={channel} setChannel={setChannel} onSelectLead={setSelectedLead} onAddLead={addLead} onMoveLead={moveLead} onOpenChat={session ? openLeadChat : undefined} focusStage={focusStage} onFocusHandled={() => setFocusStage(null)} />
+    if (page === 'crm') return <Crm leads={leads} channel={channel} setChannel={setChannel} onSelectLead={setSelectedLead} onAddLead={addLead} onMoveLead={moveLead} onOpenChat={session ? openLeadChat : undefined} onSchedule={session ? (lead) => openSchedule(lead) : undefined} focusStage={focusStage} onFocusHandled={() => setFocusStage(null)} />
     if (page === 'leads') return <LeadsPage key={leadsSearch} initialSearch={leadsSearch} leads={leads} onSelectLead={setSelectedLead} onAddLead={addLead}/>
     if (page === 'conversas') return session ? <ChatPage session={session} initial={conversations} botEnabled={account?.plan === 'chatbot'} /> : <ConversationsPage conversations={conversations}/>
     if (page === 'vendas') return <SalesPage sales={sales} session={session!} onRefresh={() => loadWorkspace(session!)}/>
@@ -1368,8 +1383,10 @@ export default function App() {
       </aside>
       <main className="main-content"><header className="topbar"><div className="crumb"><button className="mobile-menu-toggle" type="button" aria-label="Abrir menu" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(true)}><Menu size={20}/></button><span>Otimiza AI</span><ChevronRight size={15}/><b>{page === 'crm' ? 'CRM' : page === 'dashboard' ? 'Dashboard' : [...workspaceNavItems, ...adminNavItems].find((item) => item.id === page)?.label ?? 'Configurações'}</b></div><div className="topbar-actions">{syncError && <span className="sync-error">{syncError}</span>}<button className="help-chip" type="button" onClick={() => setShowHelp(true)}><Sparkles size={15}/> Central de ajuda</button><button className="session-button" type="button" onClick={signOut}>Sair</button><button className="notification-button" type="button" aria-label="Notificações" onClick={() => setShowNotifications((value) => !value)}><Bell size={19}/>{notifications.length > 0 && <i/>}</button>{showNotifications && <NotificationsPanel notifications={notifications} onClose={() => setShowNotifications(false)} onNavigate={setPage}/>}</div></header>{downChannels.length > 0 && page !== 'configuracoes' && <div className="channel-banner" role="alert"><CircleAlert size={18} aria-hidden="true"/><p><b>{downChannels.length === 1 ? `O WhatsApp ${downChannels[0].channelName ?? ''} está desconectado.` : `${downChannels.length} números de WhatsApp estão desconectados.`}</b> Enquanto isso, as mensagens novas não chegam ao CRM nem ao chatbot.</p><button type="button" onClick={() => setPage('configuracoes')}>Reconectar</button></div>}<div className="content-scroll">{renderContent()}</div></main>
       {chatLead?.phone && session && page === 'crm' && <ChatDrawer session={session} name={chatLead.name} phone={chatLead.phone} botEnabled={account?.plan === 'chatbot'} onClose={() => setChatLead(null)} />}
-      {selectedLead && <><button className="drawer-backdrop" onClick={() => { setSelectedLead(null); setShowSaleForm(false) }} aria-label="Fechar detalhes" type="button"/><LeadDrawer lead={selectedLead} session={session} onClose={() => { setSelectedLead(null); setShowSaleForm(false) }} onAdvance={advanceLead} onRegisterSale={() => setShowSaleForm(true)} onOpenChat={selectedLead.phone ? () => { openLeadChat(selectedLead); setSelectedLead(null) } : undefined} onResolveRequest={async (requestId) => { if (!session) throw new Error('Entre no CRM para continuar.'); await api.resolveLeadRequest(session, requestId); setSelectedLead((lead) => lead ? { ...lead, requests: (lead.requests ?? []).filter((request) => request.id !== requestId) } : lead); await loadWorkspace(session) }} onSourceSaved={async (source) => { if (!session || !selectedLead.opportunityId) throw new Error('Lead ainda não sincronizado.'); await api.updateOpportunity(session, selectedLead.opportunityId, { source }); setSelectedLead((lead) => lead ? { ...lead, source } : lead); await loadWorkspace(session) }}/></>}
+      {selectedLead && <><button className="drawer-backdrop" onClick={() => { setSelectedLead(null); setShowSaleForm(false) }} aria-label="Fechar detalhes" type="button"/><LeadDrawer lead={selectedLead} session={session} scheduleVersion={scheduleVersion} onSchedule={selectedLead.opportunityId && session ? (hint) => openSchedule(selectedLead, hint) : undefined} onClose={() => { setSelectedLead(null); setShowSaleForm(false) }} onAdvance={advanceLead} onRegisterSale={() => setShowSaleForm(true)} onOpenChat={selectedLead.phone ? () => { openLeadChat(selectedLead); setSelectedLead(null) } : undefined} onResolveRequest={async (requestId) => { if (!session) throw new Error('Entre no CRM para continuar.'); await api.resolveLeadRequest(session, requestId); setSelectedLead((lead) => lead ? { ...lead, requests: (lead.requests ?? []).filter((request) => request.id !== requestId) } : lead); await loadWorkspace(session) }} onSourceSaved={async (source) => { if (!session || !selectedLead.opportunityId) throw new Error('Lead ainda não sincronizado.'); await api.updateOpportunity(session, selectedLead.opportunityId, { source }); setSelectedLead((lead) => lead ? { ...lead, source } : lead); await loadWorkspace(session) }}/></>}
       {showAccess && <AccessModal onClose={() => setShowAccess(false)} onAuthenticated={authenticateSession}/>} {showHelp && <HelpCenter onClose={() => setShowHelp(false)} onNavigate={setPage}/>} {showOnboarding && <Onboarding account={account} onClose={() => setShowOnboarding(false)} onNavigate={setPage}/>} {showLeadForm && <LeadForm session={session} onClose={() => setShowLeadForm(false)} onSave={createLead}/>}
+      {scheduleTarget && session && <Modal onClose={() => setScheduleTarget(null)} label="Agendar horário"><ScheduleForm session={session} target={scheduleTarget} hint={scheduleTarget.hint} onCancel={() => setScheduleTarget(null)} onDone={(result) => { setScheduleTarget(null); setScheduleVersion((value) => value + 1); setScheduleNotice(result.warning ?? (result.inGoogle ? 'Horário marcado e criado no Google Agenda.' : 'Horário marcado no CRM.')); void loadWorkspace(session); window.setTimeout(() => setScheduleNotice(''), 8000) }} /></Modal>}
+      {scheduleNotice && <div className="schedule-toast" role="status"><CalendarDays size={16} aria-hidden="true" />{scheduleNotice}</div>}
       {showSaleForm && selectedLead && <SaleForm lead={selectedLead} onClose={() => setShowSaleForm(false)} onSave={registerSale}/>}
     </div>
   )

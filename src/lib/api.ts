@@ -123,6 +123,15 @@ export const api = {
   adminCompanies: (session: Session) => request<AdminCompany[]>('/api/admin/companies', {}, session),
   adminTraffic: (session: Session, days: number) => request<{ days: number; items: AdminTrafficRow[] }>(`/api/admin/traffic?days=${days}`, {}, session),
   adminAudit: (session: Session) => request<AdminAuditRow[]>('/api/admin/audit', {}, session),
+  googleStatus: (session: Session) => request<GoogleStatus>('/api/integrations/google', {}, session),
+  googleConnect: (session: Session) => request<{ url: string }>('/api/integrations/google/connect', { method: 'POST', body: JSON.stringify({}) }, session),
+  googleCalendars: (session: Session) => request<Array<{ id: string; name: string; primary: boolean }>>('/api/integrations/google/calendars', {}, session),
+  googleSetCalendar: (session: Session, calendarId: string, calendarName: string) => request<{ calendarId: string; calendarName: string }>('/api/integrations/google/calendar', { method: 'PUT', body: JSON.stringify({ calendarId, calendarName }) }, session),
+  googleDisconnect: (session: Session) => request<void>('/api/integrations/google', { method: 'DELETE' }, session),
+  calendarSlots: (session: Session, date: string, duration: number) => request<CalendarSlots>(`/api/calendar/slots?date=${date}&duration=${duration}`, {}, session),
+  appointments: (session: Session, opportunityId?: string) => request<Appointment[]>(`/api/appointments${opportunityId ? `?opportunityId=${opportunityId}` : ''}`, {}, session),
+  createAppointment: (session: Session, input: { opportunityId: string; kind: AppointmentKind; title?: string; notes?: string; startsAt: string; durationMin: number }) => request<{ id: string; startsAt: string; endsAt: string; inGoogle: boolean; movedToWon: boolean; warning: string | null }>('/api/appointments', { method: 'POST', body: JSON.stringify(input) }, session),
+  cancelAppointment: (session: Session, id: string) => request<{ id: string; status: string; warning: string | null }>(`/api/appointments/${id}`, { method: 'DELETE' }, session),
   // Afiliados: o token do afiliado é próprio (companyId guarda o id do afiliado) e não abre nenhuma rota do CRM.
   affiliateRegister: (input: { name: string; email: string; password: string; nickname: string; acceptTerms: boolean }) =>
     request<AffiliateAuth>('/api/affiliate/register', { method: 'POST', body: JSON.stringify(input) }),
@@ -142,7 +151,12 @@ export const api = {
   adminAffiliateDeleteCampaign: (session: Session, id: string) => request<void>(`/api/admin/affiliates/campaigns/${id}`, { method: 'DELETE' }, session),
 }
 
-export type AffiliateAuth = { token: string; affiliateId: string; code: string; link: string }
+export type GoogleStatus = { configured: boolean; connected: boolean; email: string | null; calendarId: string | null; calendarName: string | null }
+export type AppointmentKind = 'consulta' | 'exame' | 'reuniao' | 'outro'
+export type CalendarSlots = { date: string; slots: string[]; google: boolean; warning: string | null; closed: boolean }
+export type Appointment = { id: string; opportunityId: string | null; kind: AppointmentKind; title: string | null; notes: string | null; startsAt: string; endsAt: string; status: string; inGoogle: boolean; googleError: string | null; contactName: string | null }
+
+export type AffiliateAuth ={ token: string; affiliateId: string; code: string; link: string }
 export type AffiliatePixType = 'cpf' | 'cnpj' | 'phone' | 'email' | 'random'
 export type AffiliateBalance = { availableCents: number; pendingCents: number; requestedCents: number; paidCents: number; nextReleaseAt: string | null }
 export type AffiliatePayout = { id: string; amountCents: number; status: 'requested' | 'paid' | 'rejected'; requestedAt: string; resolvedAt: string | null; note: string | null }
