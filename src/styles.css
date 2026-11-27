@@ -1364,3 +1364,17 @@ button.agenda__chip:hover, button.agenda__chip:focus-visible { filter: brightnes
 .agenda__link:hover, .agenda__link:focus-visible { color: #4f6df5; text-decoration: underline; outline: 0; }
 .schedule__actions { position: sticky; bottom: 0; z-index: 2; margin: 0 -2px; padding: 12px 2px 4px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 22%); }
 .schedule__slots { max-height: 150px; }
+
+/* Páginas públicas: política de privacidade e termos */
+.legal { min-height: 100vh; padding: 20px 16px 64px; color: #20253a; background: #f5f6fa; }
+.legal__nav { display: flex; align-items: center; justify-content: space-between; max-width: 780px; margin: 0 auto 16px; font-size: 14px; font-weight: 600; }
+.legal__nav a { color: #4f6df5; text-decoration: none; }
+.legal__nav a:hover { text-decoration: underline; }
+.legal__page { max-width: 780px; margin: 0 auto; padding: 32px clamp(18px, 5vw, 44px); border: 1px solid #e3e6ed; border-radius: 16px; background: #fff; line-height: 1.7; }
+.legal__page h1 { margin: 0 0 4px; font-size: clamp(26px, 5vw, 34px); }
+.legal__updated { margin: 0 0 20px; color: #6f7788; font-size: 13px; }
+.legal__section { margin-top: 26px; }
+.legal__section h2 { margin: 0 0 8px; font-size: 18px; }
+.legal__page p, .legal__page li { color: #3b4357; font-size: 15px; }
+.legal__page ul { display: grid; gap: 8px; padding-left: 20px; }
+.legal__page a { color: #4f6df5; }

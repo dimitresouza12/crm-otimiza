@@ -50,6 +50,7 @@ import { ChatDrawer, ChatPage } from './ChatPage'
 import { ChatbotPage } from './ChatbotPage'
 import { BillingCheckout } from './BillingCheckout'
 import { AffiliateArea } from './AffiliateArea'
+import { LegalPage } from './LegalPages'
 import { AgendaPage, GoogleCalendarPanel, LeadAppointments, ScheduleForm, type ScheduleTarget } from './Schedule'
 import { AdminAffiliatesPage, AdminChatbotPage, AdminSubscriptionsPage, AdminTeamPage, AdminTrafficPage, TrafficAccessCard } from './AdminPanel'
 import { connectEvents, onChatEvent } from './lib/events'
@@ -101,7 +102,7 @@ const initialLeads: Lead[] = [
 const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0 })
 
 type PurchasablePlan = 'crm' | 'chatbot'
-type PublicRoute = 'landing' | 'login' | 'signup' | 'app' | 'affiliates' | 'affiliate'
+type PublicRoute = 'landing' | 'login' | 'signup' | 'app' | 'affiliates' | 'affiliate' | 'privacy' | 'terms'
 type SignupSelection = { plan: PurchasablePlan; channelLimit: number }
 
 const publicPlans: Record<PurchasablePlan, { name: string; baseCents: number; extraCents: number; description: string; features: string[] }> = {
@@ -120,7 +121,7 @@ const publicPlans: Record<PurchasablePlan, { name: string; baseCents: number; ex
 const formatCents = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const selectedPrice = (plan: PurchasablePlan, channelLimit: number) => publicPlans[plan].baseCents + (channelLimit - 1) * publicPlans[plan].extraCents
 const planTitle = (plan: string) => plan === 'chatbot' ? 'Otimiza CRM + Chatbot' : 'Otimiza CRM'
-const routeFromPath = (path: string): PublicRoute => path === '/entrar' ? 'login' : path === '/cadastro' ? 'signup' : path === '/app' ? 'app' : path === '/afiliados' ? 'affiliates' : path === '/afiliado' ? 'affiliate' : 'landing'
+const routeFromPath = (path: string): PublicRoute => path === '/entrar' ? 'login' : path === '/cadastro' ? 'signup' : path === '/app' ? 'app' : path === '/afiliados' ? 'affiliates' : path === '/afiliado' ? 'affiliate' : path === '/privacidade' ? 'privacy' : path === '/termos' ? 'terms' : 'landing'
 
 // Link de afiliado (?ref=codigo): o último link clicado vale por 60 dias neste navegador e o clique é contado uma vez por dia.
 const REFERRAL_KEY = 'otimiza-ref'
@@ -222,7 +223,7 @@ function LandingPage({ onNavigate, salesWhatsapp }: { onNavigate: (path: string)
     <section className="landing-section landing-faq" id="perguntas"><div className="landing-faq__intro"><span className="landing-section__eyebrow">PERGUNTAS FREQUENTES</span><h2>Para começar com clareza.</h2><p>Se ainda restar alguma dúvida, fale com a nossa equipe.</p>{whatsapp && <a className="landing-text-link" href={whatsapp} target="_blank" rel="noreferrer">Chamar no WhatsApp <MessageCircleMore size={17}/></a>}</div><div className="landing-faq__list"><details><summary>Como conecto meu WhatsApp?<ChevronRight size={18}/></summary><p>Depois de criar a conta, acesse Configurações e conecte cada número pelo QR Code. O CRM registra as conversas do número conectado.</p></details><details><summary>Como sei de onde o lead veio?<ChevronRight size={18}/></summary><p>Você pode registrar a origem ao criar o lead ou padronizar as origens usadas pela equipe, como campanha, indicação, orgânico e Google.</p></details><details><summary>Como o faturamento é calculado?<ChevronRight size={18}/></summary><p>O faturamento reúne apenas vendas confirmadas no CRM. Valores em negociação ficam separados até a confirmação.</p></details><details><summary>Qual é a diferença do plano Chatbot?<ChevronRight size={18}/></summary><p>Ele libera a aba de Chatbot para criar mensagens de boas-vindas, respostas padrão e regras por palavra-chave para cada número conectado.</p></details><details><summary>Posso integrar mais de um número?<ChevronRight size={18}/></summary><p>Sim. Cada plano começa com um número e permite contratar até cinco. O total é atualizado no cadastro conforme a quantidade escolhida.</p></details><details><summary>O teste grátis pede cartão?<ChevronRight size={18}/></summary><p>Não. O teste dura 7 dias e não cria cobrança automática. Ao término, sua escolha fica registrada e a equipe da Otimiza conclui a contratação.</p></details></div></section>
 
     <section className="landing-final"><div><span className="landing-kicker"><i/> Comece em poucos minutos</span><h2>Seu próximo resultado pode começar com uma conversa organizada.</h2><p>Crie a conta, conecte seu WhatsApp e acompanhe seu funil por 7 dias.</p></div><button className="landing-button landing-button--light" type="button" onClick={() => startTrial()}>Experimentar o CRM <ArrowRight size={18}/></button></section>
-    <footer className="landing-footer"><a href="/" onClick={(event) => { event.preventDefault(); onNavigate('/') }}><BrandLockup dark /></a><span>© {new Date().getFullYear()} Otimiza AI. CRM para resultados comerciais.</span><button type="button" onClick={() => onNavigate('/afiliados')}>Seja afiliado e ganhe 50%</button><button type="button" onClick={() => onNavigate('/entrar')}>Entrar no CRM</button></footer>
+    <footer className="landing-footer"><a href="/" onClick={(event) => { event.preventDefault(); onNavigate('/') }}><BrandLockup dark /></a><span>© {new Date().getFullYear()} Otimiza AI. CRM para resultados comerciais.</span><button type="button" onClick={() => onNavigate('/afiliados')}>Seja afiliado e ganhe 50%</button><button type="button" onClick={() => onNavigate('/privacidade')}>Privacidade</button><button type="button" onClick={() => onNavigate('/termos')}>Termos de uso</button><button type="button" onClick={() => onNavigate('/entrar')}>Entrar no CRM</button></footer>
   </main>
 }
 
@@ -1168,7 +1169,7 @@ export default function App() {
 
   useEffect(() => {
     // As páginas de afiliado definem o próprio título e as metatags em AffiliateArea.
-    if (route === 'affiliates' || route === 'affiliate') return
+    if (route === 'affiliates' || route === 'affiliate' || route === 'privacy' || route === 'terms') return
     const isLanding = route === 'landing'
     document.title = isLanding ? 'Otimiza AI CRM — transforme conversas em resultados' : route === 'signup' ? 'Criar conta — Otimiza AI CRM' : route === 'login' ? 'Entrar — Otimiza AI CRM' : 'Otimiza AI CRM'
     const setMeta = (selector: string, content: string) => {
@@ -1366,6 +1367,7 @@ export default function App() {
     ? [...navItems.slice(0, 4), chatbotNavItem, ...navItems.slice(4)]
     : navItems
   const adminNavItems = adminNavFor(account?.platform_role)
+  if (route === 'privacy' || route === 'terms') return <LegalPage kind={route} onNavigate={navigate} salesWhatsapp={salesWhatsapp}/>
   if (route === 'affiliates' || route === 'affiliate') return <AffiliateArea route={route} onNavigate={navigate}/>
   if (!session && route === 'landing') return <LandingPage onNavigate={navigate} salesWhatsapp={salesWhatsapp}/>
   if (!session) return <AccessPage initialMode={route === 'signup' ? 'register' : 'login'} selection={selection} onAuthenticated={authenticateSession} onNavigate={navigate}/>
