@@ -15,7 +15,7 @@ import { config } from './config.js'
 import { decryptSecret, encryptSecret } from './crypto.js'
 import { availableAtFor, balanceOf, canRequestPayout, commissionEffectFor, commissionFor, isValidCode, isValidNickname, maskCompanyName, maskPixKey, normalizePixKey, pixKeyTypes, rankingOf, slugifyCode, type PixKeyType } from './affiliates.js'
 import { pool, query, transaction } from './db.js'
-import { createEvolutionInstance, evolutionConfigured, evolutionLogout, evolutionMediaBase64, evolutionMessageId, evolutionQr, evolutionSendAudio, evolutionSendMedia, evolutionSendText, evolutionState, EvolutionError, setEvolutionWebhook } from './evolution.js'
+import { createEvolutionInstance, evolutionConfigured, evolutionLogout, evolutionMediaBase64, evolutionMessageId, evolutionQr, evolutionSendAudio, evolutionSendMedia, evolutionSendText, evolutionState, EvolutionError, ensureEvolutionLeanSettings, setEvolutionWebhook } from './evolution.js'
 import { botGate, chooseBotReply, defaultBusinessHours, detectMeetingRequest, internationalPhone, isRepeatedReply, isWithinBusinessHours, periodsOf, splitKeywords, wantsHuman, type BotSettings } from './chatbot-logic.js'
 import { pickText } from './message-text.js'
 import { aiEnabledFor, catchUpAnalyses, scheduleAnalysis } from './lead-ai.js'
@@ -1376,16 +1376,24 @@ app.get('/api/reports', { preHandler: authenticate }, async (request, reply) => 
 app.get('/api/notifications', { preHandler: authenticate }, async (request, reply) => {
   const scope = await companyScope(request, reply)
   if (!scope) return
-  const [channels, leads] = await Promise.all([
+  const [channels, leads, lagging] = await Promise.all([
     query<{ id: string; name: string; status: string; last_event_at: string | null }>(
       `SELECT c.id, c.name, c.status, wc.last_event_at FROM whatsapp_channels c LEFT JOIN whatsapp_connections wc ON wc.channel_id = c.id
        WHERE c.company_id = $1 AND (c.status IN ('disconnected', 'error') OR (c.status = 'connected' AND (wc.last_event_at IS NULL OR wc.last_event_at < now() - interval '24 hours')))` , [scope.companyId]),
     query<{ id: string; title: string; name: string | null; last_activity_at: string | null }>(
       `SELECT o.id, o.title, c.name, o.last_activity_at FROM opportunities o JOIN pipeline_stages ps ON ps.id = o.stage_id LEFT JOIN contacts c ON c.id = o.contact_id
        WHERE o.company_id = $1 AND ps.kind = 'open' AND o.last_activity_at < now() - interval '24 hours' ORDER BY o.last_activity_at ASC LIMIT 8`, [scope.companyId]),
+    // Atraso real da sincronização: mediana (gravada no CRM - enviada no WhatsApp) das últimas mensagens recebidas.
+    query<{ id: string; name: string; lag_s: number }>(
+      `SELECT ch.id, ch.name, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM m.created_at - m.sent_at)))::int AS lag_s
+       FROM messages m JOIN conversations cv ON cv.id = m.conversation_id JOIN whatsapp_channels ch ON ch.id = cv.channel_id
+       WHERE ch.company_id = $1 AND m.direction = 'inbound' AND m.created_at > now() - interval '45 minutes'
+       GROUP BY ch.id, ch.name HAVING count(*) >= 3 AND percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM m.created_at - m.sent_at)) > 600`, [scope.companyId]),
   ])
+  const lagText = (seconds: number) => seconds >= 5400 ? `${Math.round(seconds / 3600)} horas` : `${Math.max(10, Math.round(seconds / 60))} minutos`
   const notifications = [
     ...channels.rows.map((channel) => ({ id: `channel-${channel.id}`, type: 'channel', title: `${channel.name} precisa de atenção`, body: channel.status === 'connected' ? 'O número está há mais de 24 horas sem novos eventos.' : 'O canal está desconectado ou apresentou erro.', action: 'Abrir configurações', level: channel.status === 'connected' ? 'quiet' as const : 'down' as const, channelName: channel.name })),
+    ...lagging.rows.map((row) => ({ id: `sync-${row.id}`, type: 'channel', title: `Mensagens do WhatsApp ${row.name} chegando com atraso`, body: `As mensagens estão entrando no CRM com cerca de ${lagText(row.lag_s)} de atraso. Isso acontece depois que o WhatsApp reconecta: elas entram em ordem e o atraso diminui sozinho.`, action: 'Ver conversas', level: 'lag' as const, channelName: row.name })),
     ...leads.rows.map((lead) => ({ id: `lead-${lead.id}`, type: 'lead', title: `${lead.name ?? lead.title} está sem retorno`, body: 'Este lead permanece em uma etapa aberta há mais de 24 horas.', action: 'Abrir CRM' })),
   ]
   if (scope.accessState === 'trial' && scope.trialEndsAt) {
@@ -1929,6 +1937,7 @@ const setupEvolution = async (connection: NonNullable<Awaited<ReturnType<typeof 
   }
   const callback = `${config.crmPublicUrl}/webhooks/evolution/${connection.id}?secret=${connection.webhook_secret}`
   await setEvolutionWebhook(connection.external_account_id, instanceToken, callback)
+  await ensureEvolutionLeanSettings(connection.external_account_id, instanceToken).catch((error) => app.log.warn({ err: error, connectionId: connection.id }, 'Não foi possível ajustar as opções da instância'))
   const state = await evolutionState(connection.external_account_id, instanceToken)
   const status = state === 'open' ? 'connected' : 'pending'
   await query(`UPDATE whatsapp_channels SET status = $1, updated_at = now() WHERE id = $2`, [status, connection.channel_id])
@@ -2312,12 +2321,12 @@ const saveWhatsAppMessage = async (connection: { id: string; company_id: string;
      ON CONFLICT (company_id, phone_e164) DO UPDATE SET name = COALESCE(EXCLUDED.name, contacts.name), last_seen_at = now(), updated_at = now()
      RETURNING id`, [connection.company_id, phone, pushName],
   )
-  await query('UPDATE opportunities SET last_activity_at = now(), updated_at = now() WHERE company_id = $1 AND contact_id = $2', [connection.company_id, contact.rows[0].id])
+  await query('UPDATE opportunities SET last_activity_at = GREATEST(COALESCE(last_activity_at, $3::timestamptz), LEAST($3::timestamptz, now())), updated_at = now() WHERE company_id = $1 AND contact_id = $2', [connection.company_id, contact.rows[0].id, sentAt])
   if (!fromMe) await ensureInboundOpportunity({ companyId: connection.company_id, channelId: connection.channel_id, contactId: contact.rows[0].id, title: pushName ?? `Lead ${phone}`, source: 'WhatsApp' })
   const conversation = await query<{ id: string }>(
     `INSERT INTO conversations (company_id, channel_id, contact_id, external_id, last_message_at)
      VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (channel_id, external_id) DO UPDATE SET last_message_at = EXCLUDED.last_message_at, updated_at = now()
+     ON CONFLICT (channel_id, external_id) DO UPDATE SET last_message_at = GREATEST(COALESCE(conversations.last_message_at, EXCLUDED.last_message_at), EXCLUDED.last_message_at), updated_at = now()
      RETURNING id`, [connection.company_id, connection.channel_id, contact.rows[0].id, remoteId, sentAt],
   )
   const firstContent = record(message[Object.keys(message).find((name) => name !== 'messageContextInfo' && typeof message[name] === 'object') ?? ''])
@@ -2642,6 +2651,11 @@ app.post('/webhooks/evolution/:connectionId', { config: { logLevel: 'warn' } }, 
   }
   const event = String(payload.event ?? '').toLowerCase().replace(/[^a-z]/g, '')
   const data = record(payload.data)
+  // Grupos e status (@g.us / @broadcast) o CRM nunca usa: nem grava o evento, para não encher o banco nem atrasar o que importa.
+  if (event === 'messagesupsert' || event === 'messagesupdate') {
+    const jid = String(record(data.key).remoteJid ?? data.remoteJid ?? '')
+    if (jid.endsWith('@g.us') || jid.endsWith('@broadcast')) return reply.code(200).send({ received: true, ignored: 'group' })
+  }
   const messageId = String(record(data.key).id ?? data.id ?? '')
   const externalEventId = `${connection.id}:${event}:${messageId || createHmac('sha256', connection.webhook_secret).update(JSON.stringify(payload)).digest('hex')}`
   const inserted = await query<{ id: string }>(
@@ -2667,7 +2681,7 @@ app.post('/webhooks/evolution/:connectionId', { config: { logLevel: 'warn' } }, 
             await sendChatbotResponse(connection, { ...incoming, body, unheardAudio: isAudio && !body, receivedAt })
           })().catch((error) => app.log.error({ err: error, connectionId: connection.id }, 'Falha no chatbot Evolution'))
         }
-        void media.finally(() => scheduleAnalysis(incoming.conversationId, (error) => app.log.error({ err: error }, 'Falha na análise por IA')))
+        if (Date.now() - incoming.sentAt.getTime() < 6 * 3_600_000) void media.finally(() => scheduleAnalysis(incoming.conversationId, (error) => app.log.error({ err: error }, 'Falha na análise por IA')))
       }
     } else if (event === 'messagesupdate') {
       const updates = Array.isArray(payload.data) ? payload.data : [payload.data]
@@ -2923,3 +2937,32 @@ await app.listen({ port: config.port, host: '0.0.0.0' })
 // A cada 10 minutos, recupera a qualificação de conversas que ficaram sem análise (ex.: OpenAI fora do ar).
 const catchUpTimer = setInterval(() => { void catchUpAnalyses((error) => app.log.error({ err: error }, 'Falha na análise por IA (recuperação)')).catch((error) => app.log.error({ err: error }, 'Falha na recuperação das análises')) }, 10 * 60_000)
 catchUpTimer.unref()
+
+// Ao subir: deixa todas as instâncias da Evolution "enxutas" (sem grupos nem histórico completo). É idempotente e só mexe no que difere.
+const leanTimer = setTimeout(() => {
+  void (async () => {
+    const { rows } = await query<{ id: string; external_account_id: string; access_token_encrypted: string }>(`SELECT id, external_account_id, access_token_encrypted FROM whatsapp_connections WHERE provider = 'evolution' AND access_token_encrypted IS NOT NULL`)
+    for (const row of rows) {
+      try {
+        if (await ensureEvolutionLeanSettings(row.external_account_id, decryptSecret(row.access_token_encrypted))) app.log.info({ connectionId: row.id }, 'Instância da Evolution ajustada (sem grupos)')
+      } catch (error) {
+        if (!(error instanceof EvolutionError) || error.status !== 404) app.log.warn({ err: error, connectionId: row.id }, 'Não foi possível ajustar a instância da Evolution')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+    }
+  })().catch((error) => app.log.warn({ err: error }, 'Falha ao ajustar as instâncias da Evolution'))
+}, 60_000)
+leanTimer.unref()
+
+// Os eventos brutos do WhatsApp só servem para evitar duplicidade na hora; guardar 14 dias basta (a tabela passava de 660 MB).
+const purgeOldEvents = async () => {
+  for (let round = 0; round < 200; round += 1) {
+    const result = await query(`DELETE FROM integration_events WHERE id IN (SELECT id FROM integration_events WHERE provider IN ('evolution', 'uazapi') AND received_at < now() - interval '14 days' LIMIT 3000)`)
+    if (!result.rowCount) return
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+}
+const purgeStart = setTimeout(() => { void purgeOldEvents().catch((error) => app.log.warn({ err: error }, 'Falha ao limpar eventos antigos')) }, 180_000)
+purgeStart.unref()
+const purgeTimer = setInterval(() => { void purgeOldEvents().catch((error) => app.log.warn({ err: error }, 'Falha ao limpar eventos antigos')) }, 6 * 3_600_000)
+purgeTimer.unref()

@@ -1378,3 +1378,6 @@ button.agenda__chip:hover, button.agenda__chip:focus-visible { filter: brightnes
 .legal__page p, .legal__page li { color: #3b4357; font-size: 15px; }
 .legal__page ul { display: grid; gap: 8px; padding-left: 20px; }
 .legal__page a { color: #4f6df5; }
+
+/* Aviso de sincronização atrasada: âmbar, informativo, sem botão de ação */
+.channel-banner--lag { color: #6b4b00; border-color: #f1dfa6; background: #fff8e1; }

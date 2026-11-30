@@ -62,6 +62,23 @@ export const setEvolutionWebhook = (instanceName: string, instanceToken: string,
     },
   })
 
+// Instância "enxuta": o CRM descarta grupos e status, então a Evolution nem precisa processá-los (eles entravam na fila na frente das
+// mensagens reais). Mantém o que o dono já configurou nas outras opções e desliga a sincronização do histórico completo.
+export const ensureEvolutionLeanSettings = async (instanceName: string, instanceToken: string) => {
+  const current = object(await request(`/settings/find/${encodeURIComponent(instanceName)}`, instanceToken))
+  if (current.groupsIgnore === true && current.syncFullHistory !== true) return false
+  await request(`/settings/set/${encodeURIComponent(instanceName)}`, instanceToken, 'POST', {
+    rejectCall: current.rejectCall === true,
+    msgCall: typeof current.msgCall === 'string' ? current.msgCall : '',
+    groupsIgnore: true,
+    alwaysOnline: current.alwaysOnline === true,
+    readMessages: current.readMessages === true,
+    readStatus: current.readStatus === true,
+    syncFullHistory: false,
+  })
+  return true
+}
+
 export const evolutionState = async (instanceName: string, instanceToken: string) => {
   const result = await request(`/instance/connectionState/${encodeURIComponent(instanceName)}`, instanceToken)
   return String(object(result.instance).state ?? result.state ?? 'unknown').toLowerCase()
