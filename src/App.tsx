@@ -923,6 +923,34 @@ function AccessModal({ onClose, onAuthenticated }: { onClose: () => void; onAuth
   return <Modal onClose={onClose}><header className="modal__header"><div><span className="eyebrow">OTIMIZA AI CRM</span><h2>{mode === 'login' ? 'Acesse sua empresa' : 'Teste o CRM por 7 dias'}</h2></div><button type="button" onClick={onClose} aria-label="Fechar"><X size={18}/></button></header><form className="form-stack" onSubmit={submit}>{mode === 'register' && <><label>Seu nome<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Como quer ser chamado?"/></label><label>Nome da empresa<input required value={companyName} onChange={(event) => setCompanyName(event.target.value)} placeholder="Sua empresa"/></label></>}<label>E-mail<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@empresa.com"/></label><label>Senha<input required minLength={8} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 8 caracteres"/></label>{mode === 'register' && <label className="checkbox-field"><input type="checkbox" checked={usesAutomation} onChange={(event) => setUsesAutomation(event.target.checked)}/><span>Já uso a automação da Otimiza AI</span></label>}{error && <p className="form-error">{error}</p>}<button className="primary-button" disabled={saving} type="submit">{saving ? 'Aguarde...' : mode === 'login' ? 'Entrar no CRM' : 'Criar teste gratuito'} <ArrowRight size={16}/></button></form><button className="modal__switch" type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>{mode === 'login' ? 'Ainda não tenho conta · testar por 7 dias' : 'Já tenho conta · entrar'}</button></Modal>
 }
 
+function PasswordFlow({ resetToken, onBack }: { resetToken: string | null; onBack: () => void }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
+  const [done, setDone] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const submit = async (event: FormEvent) => {
+    event.preventDefault(); setSaving(true); setError('')
+    try {
+      if (resetToken) { await api.resetPassword(resetToken, password); window.history.replaceState(null, '', '/entrar'); setDone('Senha alterada. Agora é só entrar com a nova senha.') }
+      else setDone((await api.forgotPassword(email)).message)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Não foi possível continuar.') } finally { setSaving(false) }
+  }
+  return <>
+    <div className="access-form__head"><span className="access-form__eyebrow">{resetToken ? 'NOVA SENHA' : 'RECUPERAR ACESSO'}</span><h2>{resetToken ? <>Crie uma<br/>nova senha.</> : <>Esqueci<br/>a senha.</>}</h2><p>{resetToken ? 'Escolha uma senha com pelo menos 8 caracteres.' : 'Informe o e-mail da sua conta e enviaremos um link para criar uma nova senha.'}</p></div>
+    {done ? <div className="form-stack"><p className="form-success" role="status">{done}</p><button className="primary-button access-submit" type="button" onClick={onBack}>Voltar para o login <ArrowRight size={18}/></button></div>
+      : <form className="form-stack access-form__fields" onSubmit={submit}>
+        {resetToken
+          ? <label>Nova senha<div className="access-input"><input required autoFocus autoComplete="new-password" minLength={8} type={show ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 8 caracteres"/><button type="button" onClick={() => setShow((shown) => !shown)} aria-label={show ? 'Ocultar senha' : 'Mostrar senha'}>{show ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div></label>
+          : <label>E-mail da conta<div className="access-input"><input required autoFocus autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@empresa.com"/><Mail size={18} aria-hidden="true"/></div></label>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary-button access-submit" disabled={saving} type="submit">{saving ? 'Aguarde...' : resetToken ? 'Salvar nova senha' : 'Enviar link por e-mail'} <ArrowRight size={18}/></button>
+      </form>}
+    {!done && <div className="access-switch"><button type="button" onClick={onBack}>Voltar para o login</button></div>}
+  </>
+}
+
 function AccessPage({ initialMode, selection, onAuthenticated, onNavigate }: { initialMode: 'login' | 'register'; selection: SignupSelection; onAuthenticated: (session: Session, isNew: boolean) => void; onNavigate: (path: string) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [name, setName] = useState('')
@@ -935,10 +963,12 @@ function AccessPage({ initialMode, selection, onAuthenticated, onNavigate }: { i
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [resetToken, setResetToken] = useState<string | null>(() => new URLSearchParams(window.location.search).get('redefinir'))
+  const [forgot, setForgot] = useState(() => Boolean(new URLSearchParams(window.location.search).get('redefinir')))
   const plan = publicPlans[selection.plan]
   const price = selectedPrice(selection.plan, selection.channelLimit)
 
-  useEffect(() => { setMode(initialMode); setError(''); setShowPassword(false) }, [initialMode])
+  useEffect(() => { setMode(initialMode); setError(''); setShowPassword(false); if (initialMode === 'register') setForgot(false) }, [initialMode])
 
   const switchMode = (nextMode: 'login' | 'register') => {
     setMode(nextMode)
@@ -977,6 +1007,7 @@ function AccessPage({ initialMode, selection, onAuthenticated, onNavigate }: { i
         </section>
         <section className="access-form-wrap" aria-label={mode === 'login' ? 'Entrar no CRM' : 'Criar conta'}>
           <div className="access-form">
+            {forgot && mode === 'login' ? <PasswordFlow resetToken={resetToken} onBack={() => { setForgot(false); setResetToken(null); window.history.replaceState(null, '', '/entrar') }}/> : <>
             <div className="access-form__head">
               <span className="access-form__eyebrow">{mode === 'login' ? 'BEM-VINDO DE VOLTA' : 'SEU TESTE GRATUITO'}</span>
               <h2>{mode === 'login' ? <>Acesse seu<br/>CRM.</> : <>Crie sua conta<br/>na Otimiza AI.</>}</h2>
@@ -991,11 +1022,13 @@ function AccessPage({ initialMode, selection, onAuthenticated, onNavigate }: { i
               </>}
               <label>E-mail profissional<div className="access-input"><input required autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@empresa.com"/><Mail size={18} aria-hidden="true"/></div></label>
               <label>Senha<div className="access-input"><input required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === 'login' ? 'Digite sua senha' : 'Mínimo de 8 caracteres'}/><button type="button" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}>{showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div></label>
+              {mode === 'login' && <button type="button" className="access-forgot" onClick={() => { setForgot(true); setError('') }}>Esqueci a senha</button>}
               {mode === 'register' && <label className="checkbox-field"><input type="checkbox" checked={usesAutomation} onChange={(event) => setUsesAutomation(event.target.checked)}/><span>Já uso a automação da Otimiza AI</span></label>}
               {error && <p className="form-error" role="alert">{error}</p>}
               <button className="primary-button access-submit" disabled={saving} type="submit">{saving ? 'Aguarde...' : mode === 'login' ? 'Entrar no CRM' : 'Começar teste gratuito'} <ArrowRight size={18}/></button>
             </form>
             <div className="access-switch">{mode === 'login' ? 'Ainda não tem conta?' : 'Já tem uma conta?'} <button type="button" onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'Experimente por 7 dias' : 'Entrar no CRM'}</button></div>
+            </>}
             <p className="access-secure"><LockKeyhole size={13}/> Acesso seguro aos dados da sua empresa</p>
           </div>
         </section>

@@ -1381,3 +1381,9 @@ button.agenda__chip:hover, button.agenda__chip:focus-visible { filter: brightnes
 
 /* Aviso de sincronização atrasada: âmbar, informativo, sem botão de ação */
 .channel-banner--lag { color: #6b4b00; border-color: #f1dfa6; background: #fff8e1; }
+
+/* Esqueci a senha */
+.access-forgot { justify-self: end; margin-top: -6px; padding: 2px 0; color: #4f6df5; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: right; }
+.access-forgot:hover { text-decoration: underline; }
+.access-forgot:focus-visible { outline: 3px solid #b7c2fa; outline-offset: 2px; border-radius: 4px; }
+.form-success { margin: 0; padding: 12px 14px; color: #12664f; border-radius: 10px; background: #dff3ea; font-size: 14px; line-height: 1.45; }

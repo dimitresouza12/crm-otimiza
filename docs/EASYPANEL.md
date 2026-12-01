@@ -111,7 +111,7 @@ O resultado esperado Ã© `status: ok`. Em seguida, conecte um nÃºmero de test
 
 ## Operação: contas e senhas
 
-O CRM ainda não tem "esqueci minha senha" por e-mail. Enquanto isso, quem administra redefine a senha pelo servidor. No EasyPanel, abra o serviço do CRM, entre no **Console** e rode (o `DATABASE_URL` já está no ambiente do serviço):
+A tela de login tem "Esqueci a senha": o link de redefinição vai por e-mail e só funciona com `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` e `SMTP_FROM` nas variáveis do serviço. Sem elas (ou se o e-mail não chegar), quem administra redefine a senha pelo servidor. No EasyPanel, abra o serviço do CRM, entre no **Console** e rode (o `DATABASE_URL` já está no ambiente do serviço):
 
 ```sh
 # 1. Achar a conta (lista e-mail, nome e empresa; nunca mostra senhas)

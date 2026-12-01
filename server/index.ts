@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
@@ -9,6 +9,7 @@ import helmet from '@fastify/helmet'
 import jwt from '@fastify/jwt'
 import rateLimit from '@fastify/rate-limit'
 import rawBody from 'fastify-raw-body'
+import { mailConfigured, resetEmail, sendMail } from './mailer.js'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { config } from './config.js'
@@ -262,6 +263,37 @@ app.post('/api/auth/login', { config: { rateLimit: { max: 10, timeWindow: '15 mi
   const account = rows[0]
   if (!account || !(await bcrypt.compare(parsed.data.password, account.password_hash))) return reply.code(401).send({ error: 'E-mail ou senha incorretos.' })
   return { token: tokenFor(account.id, account.company_id, account.role), companyId: account.company_id, role: account.role }
+})
+
+// ───────── Esqueci minha senha ─────────
+// Resposta sempre igual, exista a conta ou não, para ninguém descobrir quais e-mails têm cadastro.
+const resetTokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
+app.post('/api/auth/forgot', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (request, reply) => {
+  const parsed = z.object({ email: z.string().email().transform((value) => value.toLowerCase()) }).safeParse(request.body)
+  if (!parsed.success) return reply.code(400).send({ error: 'Informe um e-mail válido.' })
+  const answer = { ok: true, message: 'Se esse e-mail tiver cadastro, enviamos um link para criar uma nova senha. Confira também o spam.' }
+  const user = (await query<{ id: string; name: string }>('SELECT id, name FROM users WHERE email = $1', [parsed.data.email])).rows[0]
+  if (!user) return answer
+  if (!mailConfigured()) { app.log.error('Esqueci a senha pedido, mas o SMTP não está configurado (SMTP_HOST/SMTP_FROM).'); return answer }
+  const token = randomBytes(32).toString('hex')
+  await query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [user.id])
+  await query("INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [user.id, resetTokenHash(token)])
+  const link = `${config.crmPublicUrl || 'https://crm.otimizai.net.br'}/entrar?redefinir=${token}`
+  const mail = resetEmail(user.name, link)
+  try { await sendMail(parsed.data.email, mail.subject, mail.text, mail.html) } catch (error) { app.log.error({ err: error }, 'Falha ao enviar o e-mail de redefinição de senha') }
+  return answer
+})
+
+app.post('/api/auth/reset', { config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } }, async (request, reply) => {
+  const parsed = z.object({ token: z.string().min(20).max(200), password: z.string().min(8).max(200) }).safeParse(request.body)
+  if (!parsed.success) return reply.code(400).send({ error: 'A nova senha precisa ter pelo menos 8 caracteres.' })
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12)
+  const done = await query<{ user_id: string }>(
+    `UPDATE password_resets SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [resetTokenHash(parsed.data.token)],
+  )
+  if (!done.rows[0]) return reply.code(400).send({ error: 'Este link venceu ou já foi usado. Peça um novo em "Esqueci a senha".' })
+  await query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, done.rows[0].user_id])
+  return { ok: true }
 })
 
 // ───────── Programa de afiliados ─────────
