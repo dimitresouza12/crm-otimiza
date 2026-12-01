@@ -129,6 +129,7 @@ export function GoogleCalendarPanel({ session, canManage, resultFlag }: { sessio
       {canManage && <button className="secondary-button" type="button" disabled={busy} onClick={() => void disconnect()}><Unplug size={16} aria-hidden="true" /> Desconectar</button>}
     </> : <>
       <ul className="gcal__benefits"><li><Check size={15} aria-hidden="true" /> Botão de agenda em cada card, com os horários livres</li><li><Check size={15} aria-hidden="true" /> Evento criado no Google na hora de marcar</li><li><Check size={15} aria-hidden="true" /> Card vai para Ganhos ao agendar</li></ul>
+      {canManage && <p className="aff-muted"><b>Dica:</b> o Google pode mostrar “O Google não verificou este app”. É normal: clique em <b>Avançado</b>, depois em <b>Acessar Otimiza CRM</b> e em <b>Permitir</b>. Marque a opção de ver e editar eventos, senão o horário não será criado.</p>}
       {canManage ? <button className="primary-button" type="button" disabled={busy || !status.configured} onClick={() => void connect()}><Link2 size={16} aria-hidden="true" /> {busy ? 'Abrindo o Google…' : 'Conectar Google Agenda'}</button> : <p className="aff-muted">Só o titular ou o gerente pode conectar a agenda.</p>}
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}
